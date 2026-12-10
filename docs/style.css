@@ -70,6 +70,13 @@ body {
   padding: 16px 0;
 }
 
+.app-title {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+
 .conversation { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
 .conversation-name {
@@ -164,7 +171,6 @@ body {
   background: var(--surface);
   border-radius: var(--radius);
   padding: 6px 6px 6px 20px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
 }
 
 #chat-input {
@@ -378,6 +384,8 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .icon-btn:hover { background: var(--fill); }
 
+#project-filter { margin: 2px 0 12px; width: 100%; }
+
 .projects-grid {
   flex: 1;
   overflow-y: auto;
@@ -422,26 +430,42 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .project-card .project-title { font-weight: 600; font-size: 16px; }
 
-.project-bio {
-  font-size: 14px;
-  color: var(--ink-soft);
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 .project-meta { font-size: 12.5px; color: var(--ink-soft); }
 
-.topbar .project-icon { cursor: pointer; }
 
-.conversation.column {
+.project-hero {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0 18px;
+}
+
+.project-hero-icon {
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  background: none;
+  display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 2px;
-  flex: 1;
+  flex-shrink: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.project-hero-icon:hover { background: var(--fill); }
+
+.project-hero-icon svg { width: 56px; height: 56px; }
+
+.project-hero-title {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .composer .key-link { margin-top: 8px; }
@@ -522,8 +546,12 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .icon-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
 }
 
 .icon-option {

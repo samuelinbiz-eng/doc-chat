@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AboutDoc Ai</title>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -18,8 +18,9 @@
 <!-- ACCUEIL : projets -->
 <div class="app" id="view-projects">
   <header class="topbar">
-    <span class="conversation-name">AboutDoc Ai</span>
+    <h1 class="app-title">AboutDoc Ai</h1>
   </header>
+  <input id="project-filter" type="text" class="key-input" placeholder="Filtrer les projets…">
   <main id="projects-grid" class="projects-grid"></main>
   <footer class="composer">
     <button id="new-project-btn" class="capsule capsule-dark sources-add">+ Nouveau projet</button>
@@ -32,16 +33,15 @@
     <button id="back-projects" class="icon-btn" aria-label="Retour">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
     </button>
-    <button id="project-icon-btn" class="project-icon" aria-label="Modifier le projet"></button>
-    <div class="conversation column">
-      <span class="conversation-name" id="project-title"></span>
-      <span class="project-bio" id="project-bio"></span>
-    </div>
     <button id="sources-toggle" class="capsule">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       Sources
     </button>
   </header>
+  <div class="project-hero">
+    <button id="project-icon-btn" class="project-hero-icon" aria-label="Modifier le projet"></button>
+    <h2 class="project-hero-title" id="project-title"></h2>
+  </div>
   <main class="chat">
     <div id="discussions-list" class="discussions-list"></div>
   </main>
@@ -138,8 +138,6 @@
   </div>
   <label class="field-label" for="edit-title">Titre</label>
   <input id="edit-title" type="text" class="key-input" placeholder="Titre du projet">
-  <label class="field-label" for="edit-bio">Bio</label>
-  <textarea id="edit-bio" class="key-input bio-input" rows="3" placeholder="À quoi sert ce projet ?"></textarea>
   <label class="field-label">Icône</label>
   <div id="icon-presets" class="icon-grid"></div>
   <button id="edit-save" class="capsule capsule-dark sources-add">Enregistrer</button>
@@ -147,6 +145,6 @@
 
 <div id="item-menu" class="item-menu" hidden></div>
 
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

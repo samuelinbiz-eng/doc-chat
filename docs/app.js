@@ -557,8 +557,8 @@ const sendBtn = document.getElementById("send-btn");
 const discussionTitleEl = document.getElementById("discussion-title");
 
 const projectsGrid = document.getElementById("projects-grid");
+const projectFilter = document.getElementById("project-filter");
 const projectTitleEl = document.getElementById("project-title");
-const projectBioEl = document.getElementById("project-bio");
 const projectIconBtn = document.getElementById("project-icon-btn");
 const discussionsList = document.getElementById("discussions-list");
 
@@ -581,7 +581,6 @@ const modelInput = document.getElementById("model-input");
 const editPanel = document.getElementById("edit-panel");
 const editClose = document.getElementById("edit-close");
 const editTitle = document.getElementById("edit-title");
-const editBio = document.getElementById("edit-bio");
 const editSave = document.getElementById("edit-save");
 const iconPresets = document.getElementById("icon-presets");
 
@@ -641,11 +640,15 @@ document.addEventListener("click", (event) => {
 
 async function renderProjects() {
   const projects = await dbAll("projects");
-  const discussions = await dbAll("discussions");
+  const chunks = await dbAll("chunks");
   projectsGrid.innerHTML = "";
+  const query = (projectFilter.value || "").trim().toLowerCase();
   projects.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  for (const project of projects) {
-    const count = discussions.filter((d) => d.projectId === project.id).length;
+  const visible = query
+    ? projects.filter((p) => (p.title || "").toLowerCase().includes(query))
+    : projects;
+  for (const project of visible) {
+    const count = new Set(chunks.filter((c) => c.projectId === project.id).map((c) => c.sourceId)).size;
     const card = document.createElement("div");
     card.className = "project-card";
 
@@ -657,13 +660,9 @@ async function renderProjects() {
     title.className = "project-title";
     title.textContent = project.title;
 
-    const bio = document.createElement("span");
-    bio.className = "project-bio";
-    bio.textContent = project.bio || "Aucune bio";
-
     const meta = document.createElement("span");
     meta.className = "project-meta";
-    meta.textContent = `${count} discussion${count > 1 ? "s" : ""}`;
+    meta.textContent = `${count} source${count > 1 ? "s" : ""}`;
 
     const head = document.createElement("span");
     head.className = "card-head";
@@ -672,12 +671,14 @@ async function renderProjects() {
       { label: "Supprimer", danger: true, run: () => deleteProject(project) },
     ]));
 
-    card.append(icon, head, bio, meta);
+    card.append(icon, head, meta);
     card.addEventListener("click", () => openProject(project.id));
     projectsGrid.appendChild(card);
   }
-  if (!projects.length) {
-    projectsGrid.innerHTML = '<p class="empty">Aucun projet. Créez-en un !</p>';
+  if (!visible.length) {
+    projectsGrid.innerHTML = query
+      ? '<p class="empty">Aucun projet ne correspond au filtre.</p>'
+      : '<p class="empty">Aucun projet. Créez-en un !</p>';
   }
 }
 
@@ -685,7 +686,6 @@ async function openProject(id) {
   currentProject = await dbGet("projects", id);
   if (!currentProject) return;
   projectTitleEl.textContent = currentProject.title;
-  projectBioEl.textContent = currentProject.bio || "";
   projectIconBtn.innerHTML = currentProject.icon || ICONS[0].svg;
   await renderDiscussions();
   showView("view-project");
@@ -742,12 +742,13 @@ async function renameDiscussion(discussion) {
   renderDiscussions();
 }
 
+projectFilter.addEventListener("input", () => renderProjects());
+
 document.getElementById("new-project-btn").addEventListener("click", async () => {
   const project = {
     id: uid(),
     title: "Nouveau projet",
     icon: ICONS[Math.floor(Math.random() * ICONS.length)].svg,
-    bio: "",
     createdAt: Date.now(),
   };
   await dbPut("projects", [project]);
@@ -814,7 +815,6 @@ function renderIconPresets() {
 
 function openEditPanel() {
   editTitle.value = currentProject.title;
-  editBio.value = currentProject.bio || "";
   selectedIconSvg = currentProject.icon || ICONS[0].svg;
   renderIconPresets();
   editPanel.hidden = false;
@@ -826,13 +826,11 @@ editClose.addEventListener("click", () => (editPanel.hidden = true));
 
 editSave.addEventListener("click", async () => {
   currentProject.title = editTitle.value.trim() || currentProject.title;
-  currentProject.bio = editBio.value.trim();
   if (selectedIconSvg) {
     currentProject.icon = selectedIconSvg;
   }
   await dbPut("projects", [currentProject]);
   projectTitleEl.textContent = currentProject.title;
-  projectBioEl.textContent = currentProject.bio || "";
   projectIconBtn.innerHTML = currentProject.icon;
   editPanel.hidden = true;
 });
