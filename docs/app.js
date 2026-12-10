@@ -559,6 +559,13 @@ const discussionTitleEl = document.getElementById("discussion-title");
 const projectsGrid = document.getElementById("projects-grid");
 const projectFilter = document.getElementById("project-filter");
 const appGreeting = document.getElementById("app-greeting");
+const appDate = document.getElementById("app-date");
+const settingsHomeBtn = document.getElementById("settings-home");
+const settingsChatBtn = document.getElementById("settings-chat");
+const statsBar = document.getElementById("stats-bar");
+const recentSection = document.getElementById("recent-section");
+const recentList = document.getElementById("recent-list");
+const projectSort = document.getElementById("project-sort");
 const projectTitleEl = document.getElementById("project-title");
 const projectIconBtn = document.getElementById("project-icon-btn");
 const discussionsList = document.getElementById("discussions-list");
@@ -639,17 +646,79 @@ document.addEventListener("click", (event) => {
 
 /* ---------- projets ---------- */
 
+function renderStats(projects, discussions, chunks) {
+  const sources = new Set(chunks.map((c) => c.sourceId)).size;
+  const stats = [
+    [projects.length, projects.length > 1 ? "projets" : "projet"],
+    [discussions.length, discussions.length > 1 ? "discussions" : "discussion"],
+    [sources, sources > 1 ? "sources" : "source"],
+  ];
+  statsBar.innerHTML = "";
+  for (const [value, label] of stats) {
+    const block = document.createElement("div");
+    block.className = "stat";
+    const num = document.createElement("span");
+    num.className = "stat-num";
+    num.textContent = value;
+    const name = document.createElement("span");
+    name.className = "stat-label";
+    name.textContent = label;
+    block.append(num, name);
+    statsBar.appendChild(block);
+  }
+}
+
+function renderRecent(discussions, projects) {
+  const recent = discussions
+    .filter((d) => d.projectId)
+    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
+    .slice(0, 5);
+  recentList.innerHTML = "";
+  recentSection.hidden = recent.length === 0;
+  for (const discussion of recent) {
+    const project = projects.find((p) => p.id === discussion.projectId);
+    const item = document.createElement("div");
+    item.className = "discussion-item";
+
+    const name = document.createElement("span");
+    name.className = "source-name";
+    name.textContent = discussion.title;
+
+    const meta = document.createElement("span");
+    meta.className = "source-meta";
+    meta.textContent = project ? project.title : "";
+
+    item.append(name, meta);
+    item.addEventListener("click", async () => {
+      await openProject(discussion.projectId);
+      await openDiscussion(discussion.id);
+    });
+    recentList.appendChild(item);
+  }
+}
+
 async function renderProjects() {
   const projects = await dbAll("projects");
   const chunks = await dbAll("chunks");
+  const discussions = await dbAll("discussions");
   projectsGrid.innerHTML = "";
   const query = (projectFilter.value || "").trim().toLowerCase();
-  projects.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const sourceCounts = new Map(
+    projects.map((p) => [p.id, new Set(chunks.filter((c) => c.projectId === p.id).map((c) => c.sourceId)).size]),
+  );
   const visible = query
     ? projects.filter((p) => (p.title || "").toLowerCase().includes(query))
     : projects;
+  const sortMode = projectSort.value || "recent";
+  visible.sort((a, b) => {
+    if (sortMode === "name") return (a.title || "").localeCompare(b.title || "", "fr");
+    if (sortMode === "sources") return (sourceCounts.get(b.id) || 0) - (sourceCounts.get(a.id) || 0);
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+  renderStats(projects, discussions, chunks);
+  renderRecent(discussions, projects);
   for (const project of visible) {
-    const count = new Set(chunks.filter((c) => c.projectId === project.id).map((c) => c.sourceId)).size;
+    const count = sourceCounts.get(project.id) || 0;
     const card = document.createElement("div");
     card.className = "project-card";
 
@@ -745,12 +814,14 @@ async function renameDiscussion(discussion) {
 
 function updateGreeting() {
   const hour = new Date().getHours();
+  const emoji = hour >= 6 && hour < 18 ? "☀️" : "🌙";
   const hello = hour >= 6 && hour < 18 ? "Bonjour" : "Bonsoir";
-  const date = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-  appGreeting.textContent = `${hello} • ${date}`;
+  appGreeting.textContent = `${emoji} ${hello}`;
+  appDate.textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 }
 
 projectFilter.addEventListener("input", () => renderProjects());
+projectSort.addEventListener("change", () => renderProjects());
 
 document.getElementById("new-project-btn").addEventListener("click", async () => {
   const project = {
@@ -1072,14 +1143,20 @@ function syncModelPlaceholder() {
 
 providerSelect.addEventListener("change", syncModelPlaceholder);
 
-keyBtn.addEventListener("click", () => {
+function openKeyPanel() {
   providerSelect.value = provider();
   modelInput.value = localStorage.getItem("docchat_model") || providerConfig().model;
   keyInput.value = "";
   keyPanel.hidden = false;
   sourcesPanel.hidden = true;
   keyInput.focus();
-});
+}
+
+keyBtn.addEventListener("click", openKeyPanel);
+
+for (const button of [settingsHomeBtn, settingsChatBtn]) {
+  if (button) button.addEventListener("click", openKeyPanel);
+}
 
 keyClose.addEventListener("click", () => (keyPanel.hidden = true));
 

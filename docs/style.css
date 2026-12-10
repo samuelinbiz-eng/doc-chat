@@ -83,6 +83,12 @@ body {
   color: var(--ink);
 }
 
+#app-date {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
 .app-title {
   font-size: 34px;
   font-weight: 700;
@@ -397,16 +403,74 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .icon-btn:hover { background: var(--fill); }
 
-#project-filter { margin: 2px 0 12px; width: 100%; }
+.stats-bar {
+  display: flex;
+  gap: 24px;
+  padding: 2px 2px 14px;
+}
 
-.projects-grid {
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.stat-num {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.stat-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.list-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+#project-filter { flex: 1; min-width: 0; width: auto; }
+
+.sort-select {
+  flex-shrink: 0;
+  border: none;
+  background: var(--fill);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  font-family: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.home-main {
   flex: 1;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 4px 0 12px;
+}
+
+.section-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  margin-bottom: 10px;
+  color: var(--ink);
+}
+
+.projects-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
   align-content: start;
-  padding: 4px 0 12px;
 }
 
 .project-card {
