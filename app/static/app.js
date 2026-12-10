@@ -21,7 +21,7 @@ const history = [];
 function addBubble(role, content) {
   welcomeEl.hidden = true;
   const bubble = document.createElement("div");
-  bubble.className = `bubble ${role}`;
+  bubble.className = role === "user" ? "bubble user" : "bot-message";
   bubble.textContent = content;
   messagesEl.appendChild(bubble);
   chatEl.scrollTop = chatEl.scrollHeight;

@@ -152,6 +152,10 @@ async function parseXlsx(file) {
 
 async function parsePptx(file) {
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  return parsePptxFromZip(zip);
+}
+
+async function parsePptxFromZip(zip) {
   const slideFiles = Object.keys(zip.files)
     .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
     .sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
@@ -244,29 +248,155 @@ async function apiError(response) {
 
 /* ---------- indexation ---------- */
 
+async function indexChunks(chunks, sourceName, progress) {
+  const sourceId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  for (let start = 0; start < chunks.length; start += 32) {
+    const batch = chunks.slice(start, start + 32);
+    const vectors = providerConfig().embeddings
+      ? await embed(batch.map((chunk) => chunk.text))
+      : batch.map(() => null);
+    const items = batch.map((chunk, i) => ({
+      id: `${sourceId}:${start + i}`,
+      sourceId,
+      source: sourceName,
+      location: chunk.location,
+      text: chunk.text,
+      embedding: vectors[i],
+    }));
+    await dbPut(items);
+    if (progress) progress(Math.min(start + 32, chunks.length), chunks.length);
+  }
+  return chunks.length;
+}
+
 async function ingest(file) {
   if (!apiKey()) throw new Error("Configurez votre clé API dans Sources → Réglages IA.");
   const parser = PARSERS["." + file.name.split(".").pop().toLowerCase()];
   const sections = await parser(file);
   const chunks = chunkSections(sections);
   if (!chunks.length) throw new Error("Aucun texte extractible dans ce fichier.");
+  return indexChunks(chunks, file.name, (done, total) => (addBtn.textContent = `Import ${done}/${total}…`));
+}
 
-  const sourceId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  for (let start = 0; start < chunks.length; start += 32) {
-    const batch = chunks.slice(start, start + 32);
-    const vectors = await embed(batch.map((chunk) => chunk.text));
-    const items = batch.map((chunk, i) => ({
-      id: `${sourceId}:${start + i}`,
-      sourceId,
-      source: file.name,
-      location: chunk.location,
-      text: chunk.text,
-      embedding: vectors[i],
-    }));
-    await dbPut(items);
-    addBtn.textContent = `Import ${Math.min(start + 32, chunks.length)}/${chunks.length}…`;
+/* ---------- sources : lien web ---------- */
+
+async function ingestWeb(rawUrl) {
+  if (!apiKey()) throw new Error("Configurez votre clé API dans Sources → Réglages IA.");
+  const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+  let text;
+  try {
+    const response = await fetch(`https://r.jina.ai/${url}`);
+    if (!response.ok) throw new Error(`Erreur ${response.status}`);
+    text = await response.text();
+  } catch {
+    throw new Error("Impossible de lire cette page web (inaccessible ou protégée).");
   }
-  return chunks.length;
+  const sections = [];
+  text.split("\n\n").forEach((block, i) => {
+    if (block.trim()) sections.push({ location: `extrait ${i + 1}`, text: block });
+  });
+  const chunks = chunkSections(sections);
+  if (!chunks.length) throw new Error("Aucun texte extractible sur cette page.");
+  const parsed = new URL(url);
+  const name = parsed.hostname + parsed.pathname.replace(/\/$/, "");
+  return indexChunks(chunks, name, (done, total) => (webAdd.textContent = `Import ${done}/${total}…`));
+}
+
+/* ---------- sources : Google Drive ---------- */
+
+function driveFileId(link) {
+  const match = link.match(/\/d\/([a-zA-Z0-9_-]{10,})/) || link.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  return match ? match[1] : "";
+}
+
+async function fetchViaProxies(url, asText) {
+  const proxies = [
+    (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+    (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+  ];
+  let lastError = new Error("Impossible de récupérer le fichier.");
+  for (const wrap of proxies) {
+    try {
+      const response = await fetch(wrap(url));
+      if (!response.ok) {
+        lastError = new Error(`Erreur ${response.status}`);
+        continue;
+      }
+      return asText ? await response.text() : await response.arrayBuffer();
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+function sectionsFromText(text) {
+  const sections = [];
+  text.split("\n\n").forEach((block, i) => {
+    if (block.trim()) sections.push({ location: `bloc ${i + 1}`, text: block });
+  });
+  return sections;
+}
+
+async function ingestDrive(link) {
+  if (!apiKey()) throw new Error("Configurez votre clé API dans Sources → Réglages IA.");
+  const id = driveFileId(link);
+  if (!id) throw new Error("Lien Google Drive non reconnu. Utilisez un lien de partage.");
+
+  let url;
+  let type = "txt";
+  let name = `drive_${id}`;
+
+  if (link.includes("/document/")) {
+    url = `https://docs.google.com/feeds/download/documents/export/Export?id=${id}&exportFormat=txt`;
+    name += ".txt";
+  } else if (link.includes("/spreadsheets/")) {
+    url = `https://docs.google.com/feeds/download/spreadsheets/Export?id=${id}&exportFormat=csv`;
+    name += ".csv";
+  } else if (link.includes("/presentation/")) {
+    url = `https://docs.google.com/feeds/download/presentations/Export?id=${id}&exportFormat=txt`;
+    name += ".txt";
+  } else {
+    url = `https://drive.google.com/uc?export=download&id=${id}`;
+    type = "binary";
+  }
+
+  const data = await fetchViaProxies(url, type !== "binary");
+
+  let sections;
+  if (type === "binary") {
+    const bytes = new Uint8Array(data);
+    if (bytes[0] === 0x25 && bytes[1] === 0x50) {
+      sections = await parsePdf(new Blob([data]));
+      name += ".pdf";
+    } else if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+      const zip = await JSZip.loadAsync(data);
+      const names = Object.keys(zip.files);
+      if (names.some((n) => n.startsWith("ppt/slides/"))) {
+        sections = await parsePptxFromZip(zip);
+        name += ".pptx";
+      } else if (names.includes("word/document.xml")) {
+        sections = await parseDocx(new Blob([data]));
+        name += ".docx";
+      } else if (names.includes("xl/workbook.xml")) {
+        sections = await parseXlsx(new Blob([data]));
+        name += ".xlsx";
+      } else {
+        throw new Error("Format de fichier Drive non supporté.");
+      }
+    } else {
+      throw new Error("Format de fichier Drive non supporté.");
+    }
+  } else {
+    if (/^\s*<!DOCTYPE html/i.test(data)) {
+      throw new Error("Fichier Drive inaccessible : activez le partage « Tout le monde avec le lien ».");
+    }
+    sections = sectionsFromText(data);
+  }
+
+  const chunks = chunkSections(sections);
+  if (!chunks.length) throw new Error("Aucun texte extractible dans ce fichier Drive.");
+  return indexChunks(chunks, name, (done, total) => (driveAdd.textContent = `Import ${done}/${total}…`));
 }
 
 /* ---------- recherche + réponse ---------- */
@@ -317,8 +447,10 @@ async function retrieve(question) {
   const all = await dbAll();
   if (!all.length) return [];
   if (!providerConfig().embeddings) return keywordRetrieve(question, all);
+  const usable = all.filter((chunk) => chunk.embedding);
+  if (!usable.length) return keywordRetrieve(question, all);
   const [queryVector] = await embed([question]);
-  return all
+  return usable
     .map((chunk) => ({ ...chunk, score: cosine(queryVector, chunk.embedding) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, TOP_K);
@@ -332,7 +464,12 @@ Réponds en français, de façon concise.`;
 async function answer(question) {
   const hits = await retrieve(question);
   if (!hits.length) {
-    return { content: "Aucune source n'est indexée. Ajoutez des documents via le bouton Sources.", sources: [] };
+    const messages = [
+      { role: "system", content: "Tu es Doc Chat, un assistant serviable. Réponds en français, de façon concise." },
+      ...history.slice(-8),
+      { role: "user", content: question },
+    ];
+    return { content: await chatCompletion(messages), sources: [] };
   }
   const context = hits.map((hit) => `[${hit.source} · ${hit.location}]\n${hit.text}`).join("\n\n---\n\n");
   const messages = [
@@ -358,7 +495,7 @@ async function answer(question) {
 function addBubble(role, content) {
   welcomeEl.hidden = true;
   const bubble = document.createElement("div");
-  bubble.className = `bubble ${role}`;
+  bubble.className = role === "user" ? "bubble user" : "bot-message";
   bubble.textContent = content;
   messagesEl.appendChild(bubble);
   chatEl.scrollTop = chatEl.scrollHeight;
@@ -492,7 +629,7 @@ fileInput.addEventListener("change", async () => {
   } finally {
     fileInput.value = "";
     addBtn.disabled = false;
-    addBtn.textContent = "+ Ajouter une source";
+    addBtn.textContent = "+ Parcourir mes fichiers";
     refreshSources();
   }
 });
@@ -535,4 +672,45 @@ keySave.addEventListener("click", () => {
   }
   keyPanel.hidden = true;
   refreshSources();
+});
+
+/* ---------- sources : boutons web et drive ---------- */
+
+const webInput = document.getElementById("web-input");
+const webAdd = document.getElementById("web-add");
+const driveInput = document.getElementById("drive-input");
+const driveAdd = document.getElementById("drive-add");
+
+webAdd.addEventListener("click", async () => {
+  const url = webInput.value.trim();
+  if (!url) return;
+  webAdd.disabled = true;
+  webAdd.textContent = "Import…";
+  try {
+    await ingestWeb(url);
+    webInput.value = "";
+  } catch (error) {
+    alert(`Erreur : ${error.message}`);
+  } finally {
+    webAdd.disabled = false;
+    webAdd.textContent = "Ajouter";
+    refreshSources();
+  }
+});
+
+driveAdd.addEventListener("click", async () => {
+  const link = driveInput.value.trim();
+  if (!link) return;
+  driveAdd.disabled = true;
+  driveAdd.textContent = "Import…";
+  try {
+    await ingestDrive(link);
+    driveInput.value = "";
+  } catch (error) {
+    alert(`Erreur : ${error.message}`);
+  } finally {
+    driveAdd.disabled = false;
+    driveAdd.textContent = "Ajouter";
+    refreshSources();
+  }
 });

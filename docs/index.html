@@ -49,9 +49,30 @@
       <h2>Sources</h2>
       <button id="sources-close" class="capsule">Fermer</button>
     </div>
-    <p class="sources-hint">PDF, Word, Excel, PowerPoint, texte, Markdown, CSV. Traitement 100 % local dans votre navigateur.</p>
+    <p class="sources-hint">Traitement 100 % local dans votre navigateur.</p>
     <ul id="sources-list" class="sources-list"></ul>
-    <button id="add-btn" class="capsule capsule-dark sources-add">+ Ajouter une source</button>
+    <div class="add-sections">
+      <div class="add-section">
+        <span class="field-label">🌐 Lien web</span>
+        <div class="add-row">
+          <input id="web-input" type="url" placeholder="https://exemple.com/article" class="key-input">
+          <button id="web-add" class="capsule capsule-dark">Ajouter</button>
+        </div>
+      </div>
+      <div class="add-section">
+        <span class="field-label">📄 Documents</span>
+        <button id="add-btn" class="capsule capsule-dark sources-add">+ Parcourir mes fichiers</button>
+        <span class="sources-hint">PDF, Word, Excel, PowerPoint, texte, Markdown, CSV</span>
+      </div>
+      <div class="add-section">
+        <span class="field-label">📁 Google Drive</span>
+        <div class="add-row">
+          <input id="drive-input" type="url" placeholder="Lien de partage Google Drive" class="key-input">
+          <button id="drive-add" class="capsule capsule-dark">Ajouter</button>
+        </div>
+        <span class="sources-hint">Le fichier doit être partagé « Tout le monde avec le lien »</span>
+      </div>
+    </div>
     <button id="key-btn" class="key-link">Réglages IA : à configurer</button>
     <input id="file-input" type="file" hidden
            accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.log">
