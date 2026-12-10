@@ -672,7 +672,7 @@ function renderRecent(discussions, projects) {
   const recent = discussions
     .filter((d) => d.projectId)
     .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
-    .slice(0, 5);
+    .slice(0, 1);
   recentList.innerHTML = "";
   recentSection.hidden = recent.length === 0;
   for (const discussion of recent) {

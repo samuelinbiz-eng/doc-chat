@@ -76,6 +76,8 @@ body {
   gap: 2px;
 }
 
+.sources-toggle-btn { flex-shrink: 0; }
+
 .app-greeting {
   font-size: 32px;
   font-weight: 700;
@@ -90,10 +92,10 @@ body {
 }
 
 .app-title {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -.02em;
-  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: var(--ink-soft);
 }
 
 .conversation { display: flex; align-items: center; gap: 10px; min-width: 0; }
