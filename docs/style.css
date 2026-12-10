@@ -359,3 +359,130 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 .add-row .key-input { width: 100%; padding: 11px 14px; }
 
 .sources-add { width: 100%; }
+
+/* ------- projets & discussions ------- */
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.icon-btn:hover { background: var(--fill); }
+
+.projects-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  align-content: start;
+  padding: 4px 0 12px;
+}
+
+.project-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border: none;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+  cursor: pointer;
+  text-align: left;
+  color: var(--ink);
+  font-family: inherit;
+  transition: box-shadow .15s ease;
+}
+
+.project-card:hover { box-shadow: 0 3px 12px rgba(0, 0, 0, .08); }
+
+.project-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--fill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ink);
+}
+
+.project-card .project-title { font-weight: 600; font-size: 14px; }
+
+.project-bio {
+  font-size: 12px;
+  color: var(--ink-soft);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.project-meta { font-size: 11px; color: var(--ink-soft); }
+
+.topbar .project-icon { cursor: pointer; }
+
+.conversation.column {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  flex: 1;
+}
+
+.composer .key-link { margin-top: 8px; }
+
+.discussions-list { display: flex; flex-direction: column; gap: 8px; }
+
+.discussion-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--fill);
+  cursor: pointer;
+}
+
+.discussion-item:hover { background: var(--fill-hover); }
+
+.discussion-item .source-name { flex: 1; }
+
+/* ------- édition de projet ------- */
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.icon-option {
+  aspect-ratio: 1;
+  border: none;
+  border-radius: 14px;
+  background: var(--fill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.icon-option:hover { background: var(--fill-hover); }
+
+.icon-option.active { background: var(--accent); color: #fff; }
+
+.bio-input, .icon-svg-input { resize: vertical; font-family: inherit; font-size: 13px; }

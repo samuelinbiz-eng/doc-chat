@@ -1,4 +1,4 @@
-/* Doc Chat — version 100 % navigateur (GitHub Pages) */
+/* Doc Chat — projets, discussions et RAG 100 % navigateur */
 
 const TOP_K = 5;
 const CHUNK_SIZE = 1000;
@@ -20,36 +20,63 @@ function model() {
   return localStorage.getItem("docchat_model") || providerConfig().model;
 }
 
-const messagesEl = document.getElementById("messages");
-const welcomeEl = document.getElementById("welcome");
-const chatEl = document.getElementById("chat");
-const chatForm = document.getElementById("chat-form");
-const chatInput = document.getElementById("chat-input");
-const sendBtn = document.getElementById("send-btn");
+const SVG_ATTRS = 'width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 
-const sourcesToggle = document.getElementById("sources-toggle");
-const sourcesPanel = document.getElementById("sources-panel");
-const sourcesClose = document.getElementById("sources-close");
-const sourcesList = document.getElementById("sources-list");
-const addBtn = document.getElementById("add-btn");
-const fileInput = document.getElementById("file-input");
-const keyBtn = document.getElementById("key-btn");
-const keyPanel = document.getElementById("key-panel");
-const keyClose = document.getElementById("key-close");
-const keyInput = document.getElementById("key-input");
-const keySave = document.getElementById("key-save");
+const ICONS = [
+  { name: "chat", svg: `<svg ${SVG_ATTRS}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>` },
+  { name: "book", svg: `<svg ${SVG_ATTRS}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>` },
+  { name: "briefcase", svg: `<svg ${SVG_ATTRS}><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>` },
+  { name: "star", svg: `<svg ${SVG_ATTRS}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>` },
+  { name: "lightbulb", svg: `<svg ${SVG_ATTRS}><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>` },
+  { name: "chart", svg: `<svg ${SVG_ATTRS}><path d="M3 3v18h18"/><path d="M7 13l4-4 4 4 5-5"/></svg>` },
+  { name: "globe", svg: `<svg ${SVG_ATTRS}><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>` },
+  { name: "heart", svg: `<svg ${SVG_ATTRS}><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>` },
+];
 
-const history = [];
+function uid() {
+  return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+}
 
-/* ---------- base locale (IndexedDB) ---------- */
+/* ---------- base locale (IndexedDB v2 : chunks, projets, discussions) ---------- */
 
 let dbPromise = null;
+const DEFAULT_PROJECT_ID = "default";
 
 function db() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open("docchat", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("chunks", { keyPath: "id" });
+      const request = indexedDB.open("docchat", 2);
+      request.onupgradeneeded = () => {
+        const database = request.result;
+        if (!database.objectStoreNames.contains("chunks")) {
+          database.createObjectStore("chunks", { keyPath: "id" });
+        }
+        if (!database.objectStoreNames.contains("discussions")) {
+          database.createObjectStore("discussions", { keyPath: "id" });
+        }
+        if (!database.objectStoreNames.contains("projects")) {
+          database.createObjectStore("projects", { keyPath: "id" });
+          request.transaction.objectStore("projects").put({
+            id: DEFAULT_PROJECT_ID,
+            title: "Mon projet",
+            icon: ICONS[0].svg,
+            bio: "",
+            createdAt: Date.now(),
+          });
+        }
+        if (request.oldVersion < 2) {
+          const chunks = request.transaction.objectStore("chunks");
+          const cursorRequest = chunks.openCursor();
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            const value = cursor.value;
+            if (!value.projectId) value.projectId = DEFAULT_PROJECT_ID;
+            cursor.update(value);
+            cursor.continue();
+          };
+        }
+      };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -57,39 +84,35 @@ function db() {
   return dbPromise;
 }
 
-async function dbPut(items) {
+async function runTx(storeName, mode, action) {
   const database = await db();
   return new Promise((resolve, reject) => {
-    const tx = database.transaction("chunks", "readwrite");
-    items.forEach((item) => tx.objectStore("chunks").put(item));
-    tx.oncomplete = resolve;
+    const tx = database.transaction(storeName, mode);
+    const request = action(tx.objectStore(storeName));
+    tx.oncomplete = () => resolve(request && request.result);
     tx.onerror = () => reject(tx.error);
   });
 }
 
-async function dbAll() {
-  const database = await db();
-  return new Promise((resolve, reject) => {
-    const tx = database.transaction("chunks", "readonly");
-    const request = tx.objectStore("chunks").getAll();
-    tx.oncomplete = () => resolve(request.result);
-    tx.onerror = () => reject(tx.error);
-  });
-}
+const dbPut = (storeName, items) => runTx(storeName, "readwrite", (store) => {
+  items.forEach((item) => store.put(item));
+});
+
+const dbAll = (storeName) => runTx(storeName, "readonly", (store) => store.getAll());
+
+const dbGet = (storeName, id) => runTx(storeName, "readonly", (store) => store.get(id));
+
+const dbDelete = (storeName, id) => runTx(storeName, "readwrite", (store) => store.delete(id));
 
 async function dbDeleteBySource(sourceId) {
-  const database = await db();
-  return new Promise((resolve, reject) => {
-    const tx = database.transaction("chunks", "readwrite");
-    const store = tx.objectStore("chunks");
+  return runTx("chunks", "readwrite", (store) => {
     const request = store.getAllKeys();
     request.onsuccess = () => {
       request.result
         .filter((key) => key.startsWith(`${sourceId}:`))
         .forEach((key) => store.delete(key));
     };
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
+    return request;
   });
 }
 
@@ -172,6 +195,10 @@ async function parsePptxFromZip(zip) {
 
 async function parseText(file) {
   const text = await file.text();
+  return sectionsFromText(text);
+}
+
+function sectionsFromText(text) {
   const sections = [];
   text.split("\n\n").forEach((block, i) => {
     if (block.trim()) sections.push({ location: `bloc ${i + 1}`, text: block });
@@ -204,7 +231,7 @@ function chunkSections(sections) {
   return chunks;
 }
 
-/* ---------- API Mistral ---------- */
+/* ---------- API Mistral / CoArena ---------- */
 
 function apiKey() {
   return localStorage.getItem("docchat_key") || "";
@@ -246,10 +273,14 @@ async function apiError(response) {
   return new Error(detail);
 }
 
-/* ---------- indexation ---------- */
+/* ---------- indexation (sources du projet courant) ---------- */
+
+let currentProject = null;
+let currentDiscussion = null;
+let history = [];
 
 async function indexChunks(chunks, sourceName, progress, type = "docs") {
-  const sourceId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const sourceId = uid();
   for (let start = 0; start < chunks.length; start += 32) {
     const batch = chunks.slice(start, start + 32);
     const vectors = providerConfig().embeddings
@@ -258,13 +289,14 @@ async function indexChunks(chunks, sourceName, progress, type = "docs") {
     const items = batch.map((chunk, i) => ({
       id: `${sourceId}:${start + i}`,
       sourceId,
+      projectId: currentProject.id,
       source: sourceName,
       type,
       location: chunk.location,
       text: chunk.text,
       embedding: vectors[i],
     }));
-    await dbPut(items);
+    await dbPut("chunks", items);
     if (progress) progress(Math.min(start + 32, chunks.length), chunks.length);
   }
   return chunks.length;
@@ -292,10 +324,7 @@ async function ingestWeb(rawUrl) {
   } catch {
     throw new Error("Impossible de lire cette page web (inaccessible ou protégée).");
   }
-  const sections = [];
-  text.split("\n\n").forEach((block, i) => {
-    if (block.trim()) sections.push({ location: `extrait ${i + 1}`, text: block });
-  });
+  const sections = sectionsFromText(text);
   const chunks = chunkSections(sections);
   if (!chunks.length) throw new Error("Aucun texte extractible sur cette page.");
   const parsed = new URL(url);
@@ -329,14 +358,6 @@ async function fetchViaProxies(url, asText) {
     }
   }
   throw lastError;
-}
-
-function sectionsFromText(text) {
-  const sections = [];
-  text.split("\n\n").forEach((block, i) => {
-    if (block.trim()) sections.push({ location: `bloc ${i + 1}`, text: block });
-  });
-  return sections;
 }
 
 async function ingestDrive(link) {
@@ -445,11 +466,13 @@ function keywordRetrieve(question, all) {
 }
 
 async function retrieve(question) {
-  const all = await dbAll();
-  if (!all.length) return [];
-  if (!providerConfig().embeddings) return keywordRetrieve(question, all);
-  const usable = all.filter((chunk) => chunk.embedding);
-  if (!usable.length) return keywordRetrieve(question, all);
+  const projectChunks = (await dbAll("chunks")).filter(
+    (chunk) => chunk.projectId === currentProject.id
+  );
+  if (!projectChunks.length) return [];
+  if (!providerConfig().embeddings) return keywordRetrieve(question, projectChunks);
+  const usable = projectChunks.filter((chunk) => chunk.embedding);
+  if (!usable.length) return keywordRetrieve(question, projectChunks);
   const [queryVector] = await embed([question]);
   return usable
     .map((chunk) => ({ ...chunk, score: cosine(queryVector, chunk.embedding) }))
@@ -491,15 +514,264 @@ async function answer(question) {
   return { content, sources: used };
 }
 
+/* ---------- éléments d'interface ---------- */
+
+const messagesEl = document.getElementById("messages");
+const welcomeEl = document.getElementById("welcome");
+const chatEl = document.getElementById("chat");
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+const sendBtn = document.getElementById("send-btn");
+const discussionTitleEl = document.getElementById("discussion-title");
+
+const projectsGrid = document.getElementById("projects-grid");
+const projectTitleEl = document.getElementById("project-title");
+const projectBioEl = document.getElementById("project-bio");
+const projectIconBtn = document.getElementById("project-icon-btn");
+const discussionsList = document.getElementById("discussions-list");
+
+const sourcesToggle = document.getElementById("sources-toggle");
+const sourcesToggleChat = document.getElementById("sources-toggle-chat");
+const sourcesPanel = document.getElementById("sources-panel");
+const sourcesClose = document.getElementById("sources-close");
+const sourcesList = document.getElementById("sources-list");
+const addBtn = document.getElementById("add-btn");
+const linkInput = document.getElementById("link-input");
+const fileInput = document.getElementById("file-input");
+const keyBtn = document.getElementById("key-btn");
+const keyPanel = document.getElementById("key-panel");
+const keyClose = document.getElementById("key-close");
+const keyInput = document.getElementById("key-input");
+const keySave = document.getElementById("key-save");
+const providerSelect = document.getElementById("provider-select");
+const modelInput = document.getElementById("model-input");
+
+const editPanel = document.getElementById("edit-panel");
+const editClose = document.getElementById("edit-close");
+const editTitle = document.getElementById("edit-title");
+const editBio = document.getElementById("edit-bio");
+const editIconSvg = document.getElementById("edit-icon-svg");
+const editSave = document.getElementById("edit-save");
+const iconPresets = document.getElementById("icon-presets");
+
+const VIEWS = ["view-projects", "view-project", "view-chat"];
+
+function showView(id) {
+  VIEWS.forEach((view) => {
+    document.getElementById(view).hidden = view !== id;
+  });
+}
+
+/* ---------- projets ---------- */
+
+async function renderProjects() {
+  const projects = await dbAll("projects");
+  const discussions = await dbAll("discussions");
+  projectsGrid.innerHTML = "";
+  projects.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  for (const project of projects) {
+    const count = discussions.filter((d) => d.projectId === project.id).length;
+    const card = document.createElement("button");
+    card.className = "project-card";
+
+    const icon = document.createElement("span");
+    icon.className = "project-icon";
+    icon.innerHTML = project.icon || ICONS[0].svg;
+
+    const title = document.createElement("span");
+    title.className = "project-title";
+    title.textContent = project.title;
+
+    const bio = document.createElement("span");
+    bio.className = "project-bio";
+    bio.textContent = project.bio || "Aucune bio";
+
+    const meta = document.createElement("span");
+    meta.className = "project-meta";
+    meta.textContent = `${count} discussion${count > 1 ? "s" : ""}`;
+
+    card.append(icon, title, bio, meta);
+    card.addEventListener("click", () => openProject(project.id));
+    projectsGrid.appendChild(card);
+  }
+  if (!projects.length) {
+    projectsGrid.innerHTML = '<p class="empty">Aucun projet. Créez-en un !</p>';
+  }
+}
+
+async function openProject(id) {
+  currentProject = await dbGet("projects", id);
+  if (!currentProject) return;
+  projectTitleEl.textContent = currentProject.title;
+  projectBioEl.textContent = currentProject.bio || "";
+  projectIconBtn.innerHTML = currentProject.icon || ICONS[0].svg;
+  await renderDiscussions();
+  showView("view-project");
+}
+
+async function renderDiscussions() {
+  const all = await dbAll("discussions");
+  const mine = all
+    .filter((d) => d.projectId === currentProject.id)
+    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  discussionsList.innerHTML = "";
+  if (!mine.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "Aucune discussion. Lancez la première !";
+    discussionsList.appendChild(empty);
+    return;
+  }
+  for (const discussion of mine) {
+    const item = document.createElement("div");
+    item.className = "discussion-item";
+
+    const name = document.createElement("span");
+    name.className = "source-name";
+    name.textContent = discussion.title;
+
+    const date = document.createElement("span");
+    date.className = "source-meta";
+    date.textContent = new Date(discussion.updatedAt || discussion.createdAt).toLocaleDateString("fr-FR", {
+      day: "numeric", month: "short",
+    });
+
+    const del = document.createElement("button");
+    del.className = "capsule";
+    del.textContent = "Supprimer";
+    del.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      del.disabled = true;
+      await dbDelete("discussions", discussion.id);
+      renderDiscussions();
+    });
+
+    item.append(name, date, del);
+    item.addEventListener("click", () => openDiscussion(discussion.id));
+    discussionsList.appendChild(item);
+  }
+}
+
+document.getElementById("new-project-btn").addEventListener("click", async () => {
+  const project = {
+    id: uid(),
+    title: "Nouveau projet",
+    icon: ICONS[Math.floor(Math.random() * ICONS.length)].svg,
+    bio: "",
+    createdAt: Date.now(),
+  };
+  await dbPut("projects", [project]);
+  await openProject(project.id);
+  openEditPanel();
+});
+
+document.getElementById("back-projects").addEventListener("click", async () => {
+  await renderProjects();
+  showView("view-projects");
+});
+
+document.getElementById("new-discussion-btn").addEventListener("click", async () => {
+  const discussion = {
+    id: uid(),
+    projectId: currentProject.id,
+    title: "Nouvelle discussion",
+    history: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  await dbPut("discussions", [discussion]);
+  await openDiscussion(discussion.id);
+});
+
+document.getElementById("back-project").addEventListener("click", async () => {
+  await renderDiscussions();
+  showView("view-project");
+});
+
+document.getElementById("delete-project-btn").addEventListener("click", async () => {
+  if (!confirm(`Supprimer le projet « ${currentProject.title} » et toutes ses discussions et sources ?`)) return;
+  const chunks = (await dbAll("chunks")).filter((c) => c.projectId === currentProject.id);
+  for (const chunk of chunks) await dbDelete("chunks", chunk.id);
+  const discussions = (await dbAll("discussions")).filter((d) => d.projectId === currentProject.id);
+  for (const d of discussions) await dbDelete("discussions", d.id);
+  await dbDelete("projects", currentProject.id);
+  await renderProjects();
+  showView("view-projects");
+});
+
+/* ---------- édition du projet (titre, bio, icône SVG) ---------- */
+
+let selectedIconSvg = null;
+
+function renderIconPresets() {
+  iconPresets.innerHTML = "";
+  for (const icon of ICONS) {
+    const option = document.createElement("button");
+    option.className = "icon-option" + (icon.svg === selectedIconSvg ? " active" : "");
+    option.innerHTML = icon.svg;
+    option.addEventListener("click", () => {
+      selectedIconSvg = icon.svg;
+      editIconSvg.value = "";
+      renderIconPresets();
+    });
+    iconPresets.appendChild(option);
+  }
+}
+
+function openEditPanel() {
+  editTitle.value = currentProject.title;
+  editBio.value = currentProject.bio || "";
+  editIconSvg.value = "";
+  selectedIconSvg = currentProject.icon || ICONS[0].svg;
+  renderIconPresets();
+  editPanel.hidden = false;
+}
+
+projectIconBtn.addEventListener("click", openEditPanel);
+
+editClose.addEventListener("click", () => (editPanel.hidden = true));
+
+editSave.addEventListener("click", async () => {
+  currentProject.title = editTitle.value.trim() || currentProject.title;
+  currentProject.bio = editBio.value.trim();
+  const custom = editIconSvg.value.trim();
+  if (custom) {
+    currentProject.icon = custom;
+  } else if (selectedIconSvg) {
+    currentProject.icon = selectedIconSvg;
+  }
+  await dbPut("projects", [currentProject]);
+  projectTitleEl.textContent = currentProject.title;
+  projectBioEl.textContent = currentProject.bio || "";
+  projectIconBtn.innerHTML = currentProject.icon;
+  editPanel.hidden = true;
+});
+
+/* ---------- discussions ---------- */
+
+async function openDiscussion(id) {
+  currentDiscussion = await dbGet("discussions", id);
+  if (!currentDiscussion) return;
+  history = currentDiscussion.history || [];
+  discussionTitleEl.textContent = currentDiscussion.title;
+  messagesEl.innerHTML = "";
+  welcomeEl.hidden = history.length > 0;
+  for (const message of history) {
+    addBubble(message.role, message.content, false);
+  }
+  showView("view-chat");
+  chatInput.focus();
+}
+
 /* ---------- interface : chat ---------- */
 
-function addBubble(role, content) {
+function addBubble(role, content, scroll = true) {
   welcomeEl.hidden = true;
   const bubble = document.createElement("div");
   bubble.className = role === "user" ? "bubble user" : "bot-message";
   bubble.textContent = content;
   messagesEl.appendChild(bubble);
-  chatEl.scrollTop = chatEl.scrollHeight;
+  if (scroll) chatEl.scrollTop = chatEl.scrollHeight;
   return bubble;
 }
 
@@ -536,6 +808,13 @@ chatForm.addEventListener("submit", async (event) => {
     addCitations(typing, data.sources);
     history.push({ role: "user", content: message });
     history.push({ role: "assistant", content: data.content });
+    currentDiscussion.history = history;
+    currentDiscussion.updatedAt = Date.now();
+    if (currentDiscussion.title === "Nouvelle discussion") {
+      currentDiscussion.title = message.length > 40 ? `${message.slice(0, 40)}…` : message;
+      discussionTitleEl.textContent = currentDiscussion.title;
+    }
+    await dbPut("discussions", [currentDiscussion]);
   } catch (error) {
     typing.textContent = `Erreur : ${error.message}`;
     typing.classList.remove("typing");
@@ -545,11 +824,10 @@ chatForm.addEventListener("submit", async (event) => {
   }
 });
 
-/* ---------- interface : sources ---------- */
+/* ---------- panneau sources ---------- */
 
 function openSources() {
   sourcesPanel.hidden = false;
-  sourcesToggle.setAttribute("aria-expanded", "true");
   refreshSources();
 }
 
@@ -558,15 +836,16 @@ function closeSources() {
 }
 
 sourcesToggle.addEventListener("click", () => (sourcesPanel.hidden ? openSources() : closeSources()));
+sourcesToggleChat.addEventListener("click", () => (sourcesPanel.hidden ? openSources() : closeSources()));
 sourcesClose.addEventListener("click", closeSources);
+
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (!keyPanel.hidden) keyPanel.hidden = true;
+    else if (!editPanel.hidden) editPanel.hidden = true;
     else if (!sourcesPanel.hidden) closeSources();
   }
 });
-
-/* ---------- sources : onglets ---------- */
 
 const TABS = {
   web: { placeholder: "https://exemple.com/article", browse: false },
@@ -575,7 +854,6 @@ const TABS = {
 };
 
 let activeTab = "docs";
-const linkInput = document.getElementById("link-input");
 
 function setTab(tab) {
   activeTab = tab;
@@ -599,7 +877,7 @@ async function refreshSources() {
     ? `IA : ${providerConfig().label} · ${model()}`
     : "Réglages IA : à configurer";
   sourcesList.innerHTML = "";
-  const all = await dbAll();
+  const all = (await dbAll("chunks")).filter((chunk) => chunk.projectId === currentProject.id);
   const grouped = {};
   for (const chunk of all) {
     const type = chunk.type || "docs";
@@ -689,10 +967,7 @@ fileInput.addEventListener("change", async () => {
   }
 });
 
-/* ---------- interface : clé API ---------- */
-
-const providerSelect = document.getElementById("provider-select");
-const modelInput = document.getElementById("model-input");
+/* ---------- réglages IA ---------- */
 
 function syncModelPlaceholder() {
   modelInput.value = providerConfig().model;
@@ -728,3 +1003,10 @@ keySave.addEventListener("click", () => {
   keyPanel.hidden = true;
   refreshSources();
 });
+
+/* ---------- démarrage ---------- */
+
+(async function init() {
+  await renderProjects();
+  showView("view-projects");
+})();

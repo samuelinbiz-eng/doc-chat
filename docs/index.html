@@ -15,18 +15,56 @@
 </head>
 <body>
 
-<div class="app">
-
+<!-- ACCUEIL : projets -->
+<div class="app" id="view-projects">
   <header class="topbar">
-    <div class="conversation">
-      <span class="conversation-name">Nouvelle discussion</span>
+    <span class="conversation-name">Doc Chat</span>
+  </header>
+  <main id="projects-grid" class="projects-grid"></main>
+  <footer class="composer">
+    <button id="new-project-btn" class="capsule capsule-dark sources-add">+ Nouveau projet</button>
+  </footer>
+</div>
+
+<!-- PAGE PROJET -->
+<div class="app" id="view-project" hidden>
+  <header class="topbar">
+    <button id="back-projects" class="icon-btn" aria-label="Retour">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+    </button>
+    <button id="project-icon-btn" class="project-icon" aria-label="Modifier le projet"></button>
+    <div class="conversation column">
+      <span class="conversation-name" id="project-title"></span>
+      <span class="project-bio" id="project-bio"></span>
     </div>
-    <button id="sources-toggle" class="capsule" aria-expanded="false">
+    <button id="sources-toggle" class="capsule">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       Sources
     </button>
   </header>
+  <main class="chat">
+    <div id="discussions-list" class="discussions-list"></div>
+  </main>
+  <footer class="composer">
+    <button id="new-discussion-btn" class="capsule capsule-dark sources-add">+ Nouvelle discussion</button>
+    <button id="delete-project-btn" class="key-link">Supprimer ce projet</button>
+  </footer>
+</div>
 
+<!-- DISCUSSION -->
+<div class="app" id="view-chat" hidden>
+  <header class="topbar">
+    <button id="back-project" class="icon-btn" aria-label="Retour">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+    </button>
+    <div class="conversation">
+      <span class="conversation-name" id="discussion-title">Nouvelle discussion</span>
+    </div>
+    <button id="sources-toggle-chat" class="capsule">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      Sources
+    </button>
+  </header>
   <main id="chat" class="chat">
     <div id="welcome" class="welcome">
       <h1>Doc Chat</h1>
@@ -34,7 +72,6 @@
     </div>
     <div id="messages" class="messages"></div>
   </main>
-
   <footer class="composer">
     <form id="chat-form">
       <input id="chat-input" type="text" placeholder="Écrivez votre question…" autocomplete="off" autofocus>
@@ -43,55 +80,72 @@
       </button>
     </form>
   </footer>
-
-  <aside id="sources-panel" class="sources-panel" hidden>
-    <div class="sources-head">
-      <h2>Sources</h2>
-      <button id="sources-close" class="capsule">Fermer</button>
-    </div>
-    <div class="tabs" role="tablist">
-      <button class="tab capsule" data-tab="web" role="tab" aria-selected="false">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-        Web
-      </button>
-      <button class="tab capsule active" data-tab="docs" role="tab" aria-selected="true">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
-        Documents
-      </button>
-      <button class="tab capsule" data-tab="drive" role="tab" aria-selected="false">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
-        Drive
-      </button>
-    </div>
-    <ul id="sources-list" class="sources-list"></ul>
-    <div class="add-row">
-      <input id="link-input" type="url" class="key-input" placeholder="https://exemple.com/article" hidden>
-      <button id="add-btn" class="capsule capsule-dark sources-add">+ Parcourir mes fichiers</button>
-    </div>
-    <button id="key-btn" class="key-link">Réglages IA : à configurer</button>
-    <input id="file-input" type="file" hidden
-           accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.log">
-  </aside>
-
-  <aside id="key-panel" class="sources-panel key-panel" hidden>
-    <div class="sources-head">
-      <h2>Réglages IA</h2>
-      <button id="key-close" class="capsule">Fermer</button>
-    </div>
-    <p class="sources-hint">La clé reste stockée uniquement dans ce navigateur.</p>
-    <label class="field-label" for="provider-select">Fournisseur</label>
-    <select id="provider-select" class="key-input">
-      <option value="mistral">Mistral — console.mistral.ai</option>
-      <option value="coarena">CoArena — coarena.ai (GPT-6 Luna gratuit)</option>
-    </select>
-    <label class="field-label" for="key-input">Clé API</label>
-    <input id="key-input" type="password" placeholder="Collez votre clé API…" class="key-input">
-    <label class="field-label" for="model-input">Modèle</label>
-    <input id="model-input" type="text" placeholder="gpt-6-luna" class="key-input">
-    <button id="key-save" class="capsule capsule-dark sources-add">Enregistrer</button>
-  </aside>
-
 </div>
+
+<!-- PANNEAU SOURCES -->
+<aside id="sources-panel" class="sources-panel" hidden>
+  <div class="sources-head">
+    <h2>Sources</h2>
+    <button id="sources-close" class="capsule">Fermer</button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab capsule" data-tab="web" role="tab" aria-selected="false">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      Web
+    </button>
+    <button class="tab capsule active" data-tab="docs" role="tab" aria-selected="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      Documents
+    </button>
+    <button class="tab capsule" data-tab="drive" role="tab" aria-selected="false">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+      Drive
+    </button>
+  </div>
+  <ul id="sources-list" class="sources-list"></ul>
+  <div class="add-row">
+    <input id="link-input" type="url" class="key-input" placeholder="https://exemple.com/article" hidden>
+    <button id="add-btn" class="capsule capsule-dark sources-add">+ Parcourir mes fichiers</button>
+  </div>
+  <button id="key-btn" class="key-link">Réglages IA : à configurer</button>
+  <input id="file-input" type="file" hidden accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.log">
+</aside>
+
+<!-- RÉGLAGES IA -->
+<aside id="key-panel" class="sources-panel key-panel" hidden>
+  <div class="sources-head">
+    <h2>Réglages IA</h2>
+    <button id="key-close" class="capsule">Fermer</button>
+  </div>
+  <p class="sources-hint">La clé reste stockée uniquement dans ce navigateur.</p>
+  <label class="field-label" for="provider-select">Fournisseur</label>
+  <select id="provider-select" class="key-input">
+    <option value="mistral">Mistral — console.mistral.ai</option>
+    <option value="coarena">CoArena — coarena.ai (GPT-6 Luna gratuit)</option>
+  </select>
+  <label class="field-label" for="key-input">Clé API</label>
+  <input id="key-input" type="password" placeholder="Collez votre clé API…" class="key-input">
+  <label class="field-label" for="model-input">Modèle</label>
+  <input id="model-input" type="text" placeholder="gpt-6-luna" class="key-input">
+  <button id="key-save" class="capsule capsule-dark sources-add">Enregistrer</button>
+</aside>
+
+<!-- ÉDITION PROJET -->
+<aside id="edit-panel" class="sources-panel key-panel" hidden>
+  <div class="sources-head">
+    <h2>Modifier le projet</h2>
+    <button id="edit-close" class="capsule">Fermer</button>
+  </div>
+  <label class="field-label" for="edit-title">Titre</label>
+  <input id="edit-title" type="text" class="key-input" placeholder="Titre du projet">
+  <label class="field-label" for="edit-bio">Bio</label>
+  <textarea id="edit-bio" class="key-input bio-input" rows="3" placeholder="À quoi sert ce projet ?"></textarea>
+  <label class="field-label">Icône</label>
+  <div id="icon-presets" class="icon-grid"></div>
+  <label class="field-label" for="edit-icon-svg">SVG personnalisé (optionnel)</label>
+  <textarea id="edit-icon-svg" class="key-input icon-svg-input" rows="3" placeholder="<svg …></svg>"></textarea>
+  <button id="edit-save" class="capsule capsule-dark sources-add">Enregistrer</button>
+</aside>
 
 <script src="app.js"></script>
 </body>
