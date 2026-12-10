@@ -323,11 +323,21 @@ body {
 
 select.key-input { appearance: none; -webkit-appearance: none; }
 
-/* ------- sections d'ajout de sources ------- */
+/* ------- onglets du panneau sources ------- */
 
-.add-sections { display: flex; flex-direction: column; gap: 16px; }
+.tabs { display: flex; gap: 8px; }
 
-.add-section { display: flex; flex-direction: column; gap: 7px; }
+.tab {
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  font-size: 13px;
+}
+
+.tab svg { flex-shrink: 0; }
+
+.tab.active { background: var(--accent); color: #fff; }
 
 .add-row { display: flex; gap: 8px; align-items: center; }
 

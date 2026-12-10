@@ -248,7 +248,7 @@ async function apiError(response) {
 
 /* ---------- indexation ---------- */
 
-async function indexChunks(chunks, sourceName, progress) {
+async function indexChunks(chunks, sourceName, progress, type = "docs") {
   const sourceId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   for (let start = 0; start < chunks.length; start += 32) {
     const batch = chunks.slice(start, start + 32);
@@ -259,6 +259,7 @@ async function indexChunks(chunks, sourceName, progress) {
       id: `${sourceId}:${start + i}`,
       sourceId,
       source: sourceName,
+      type,
       location: chunk.location,
       text: chunk.text,
       embedding: vectors[i],
@@ -275,7 +276,7 @@ async function ingest(file) {
   const sections = await parser(file);
   const chunks = chunkSections(sections);
   if (!chunks.length) throw new Error("Aucun texte extractible dans ce fichier.");
-  return indexChunks(chunks, file.name, (done, total) => (addBtn.textContent = `Import ${done}/${total}…`));
+  return indexChunks(chunks, file.name, (done, total) => (addBtn.textContent = `Import ${done}/${total}…`), "docs");
 }
 
 /* ---------- sources : lien web ---------- */
@@ -299,7 +300,7 @@ async function ingestWeb(rawUrl) {
   if (!chunks.length) throw new Error("Aucun texte extractible sur cette page.");
   const parsed = new URL(url);
   const name = parsed.hostname + parsed.pathname.replace(/\/$/, "");
-  return indexChunks(chunks, name, (done, total) => (webAdd.textContent = `Import ${done}/${total}…`));
+  return indexChunks(chunks, name, (done, total) => (addBtn.textContent = `Import ${done}/${total}…`), "web");
 }
 
 /* ---------- sources : Google Drive ---------- */
@@ -396,7 +397,7 @@ async function ingestDrive(link) {
 
   const chunks = chunkSections(sections);
   if (!chunks.length) throw new Error("Aucun texte extractible dans ce fichier Drive.");
-  return indexChunks(chunks, name, (done, total) => (driveAdd.textContent = `Import ${done}/${total}…`));
+  return indexChunks(chunks, name, (done, total) => (addBtn.textContent = `Import ${done}/${total}…`), "drive");
 }
 
 /* ---------- recherche + réponse ---------- */
@@ -565,25 +566,55 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+/* ---------- sources : onglets ---------- */
+
+const TABS = {
+  web: { placeholder: "https://exemple.com/article", browse: false },
+  docs: { placeholder: "", browse: true },
+  drive: { placeholder: "Lien de partage Google Drive", browse: false },
+};
+
+let activeTab = "docs";
+const linkInput = document.getElementById("link-input");
+
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll(".tab").forEach((button) => {
+    const selected = button.dataset.tab === tab;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-selected", String(selected));
+  });
+  linkInput.hidden = TABS[tab].browse;
+  linkInput.placeholder = TABS[tab].placeholder;
+  addBtn.textContent = TABS[tab].browse ? "+ Parcourir mes fichiers" : "Ajouter";
+  refreshSources();
+}
+
+function setAddIdle() {
+  addBtn.textContent = TABS[activeTab].browse ? "+ Parcourir mes fichiers" : "Ajouter";
+}
+
 async function refreshSources() {
   keyBtn.textContent = apiKey()
     ? `IA : ${providerConfig().label} · ${model()}`
     : "Réglages IA : à configurer";
   sourcesList.innerHTML = "";
   const all = await dbAll();
-  if (!all.length) {
+  const grouped = {};
+  for (const chunk of all) {
+    const type = chunk.type || "docs";
+    const entry = grouped[chunk.sourceId] || (grouped[chunk.sourceId] = { name: chunk.source, chunks: 0, type });
+    entry.chunks += 1;
+  }
+  const visible = Object.entries(grouped).filter(([, source]) => source.type === activeTab);
+  if (!visible.length) {
     const empty = document.createElement("li");
     empty.className = "empty";
-    empty.textContent = "Aucune source pour le moment.";
+    empty.textContent = "Aucune source dans cette catégorie.";
     sourcesList.appendChild(empty);
     return;
   }
-  const sources = {};
-  for (const chunk of all) {
-    const entry = sources[chunk.sourceId] || (sources[chunk.sourceId] = { name: chunk.source, chunks: 0 });
-    entry.chunks += 1;
-  }
-  Object.entries(sources).forEach(([id, source]) => {
+  visible.forEach(([id, source]) => {
     const item = document.createElement("li");
     item.className = "source-item";
 
@@ -609,7 +640,31 @@ async function refreshSources() {
   });
 }
 
-addBtn.addEventListener("click", () => fileInput.click());
+document.querySelectorAll(".tab").forEach((button) => {
+  button.addEventListener("click", () => setTab(button.dataset.tab));
+});
+
+addBtn.addEventListener("click", async () => {
+  if (TABS[activeTab].browse) {
+    fileInput.click();
+    return;
+  }
+  const value = linkInput.value.trim();
+  if (!value) return;
+  addBtn.disabled = true;
+  addBtn.textContent = "Import…";
+  try {
+    if (activeTab === "web") await ingestWeb(value);
+    else await ingestDrive(value);
+    linkInput.value = "";
+  } catch (error) {
+    alert(`Erreur : ${error.message}`);
+  } finally {
+    addBtn.disabled = false;
+    setAddIdle();
+    refreshSources();
+  }
+});
 
 fileInput.addEventListener("change", async () => {
   const file = fileInput.files[0];
@@ -629,7 +684,7 @@ fileInput.addEventListener("change", async () => {
   } finally {
     fileInput.value = "";
     addBtn.disabled = false;
-    addBtn.textContent = "+ Parcourir mes fichiers";
+    setAddIdle();
     refreshSources();
   }
 });
@@ -672,45 +727,4 @@ keySave.addEventListener("click", () => {
   }
   keyPanel.hidden = true;
   refreshSources();
-});
-
-/* ---------- sources : boutons web et drive ---------- */
-
-const webInput = document.getElementById("web-input");
-const webAdd = document.getElementById("web-add");
-const driveInput = document.getElementById("drive-input");
-const driveAdd = document.getElementById("drive-add");
-
-webAdd.addEventListener("click", async () => {
-  const url = webInput.value.trim();
-  if (!url) return;
-  webAdd.disabled = true;
-  webAdd.textContent = "Import…";
-  try {
-    await ingestWeb(url);
-    webInput.value = "";
-  } catch (error) {
-    alert(`Erreur : ${error.message}`);
-  } finally {
-    webAdd.disabled = false;
-    webAdd.textContent = "Ajouter";
-    refreshSources();
-  }
-});
-
-driveAdd.addEventListener("click", async () => {
-  const link = driveInput.value.trim();
-  if (!link) return;
-  driveAdd.disabled = true;
-  driveAdd.textContent = "Import…";
-  try {
-    await ingestDrive(link);
-    driveInput.value = "";
-  } catch (error) {
-    alert(`Erreur : ${error.message}`);
-  } finally {
-    driveAdd.disabled = false;
-    driveAdd.textContent = "Ajouter";
-    refreshSources();
-  }
 });

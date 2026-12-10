@@ -49,29 +49,24 @@
       <h2>Sources</h2>
       <button id="sources-close" class="capsule">Fermer</button>
     </div>
-    <p class="sources-hint">Traitement 100 % local dans votre navigateur.</p>
+    <div class="tabs" role="tablist">
+      <button class="tab capsule" data-tab="web" role="tab" aria-selected="false">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        Web
+      </button>
+      <button class="tab capsule active" data-tab="docs" role="tab" aria-selected="true">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        Documents
+      </button>
+      <button class="tab capsule" data-tab="drive" role="tab" aria-selected="false">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+        Drive
+      </button>
+    </div>
     <ul id="sources-list" class="sources-list"></ul>
-    <div class="add-sections">
-      <div class="add-section">
-        <span class="field-label">🌐 Lien web</span>
-        <div class="add-row">
-          <input id="web-input" type="url" placeholder="https://exemple.com/article" class="key-input">
-          <button id="web-add" class="capsule capsule-dark">Ajouter</button>
-        </div>
-      </div>
-      <div class="add-section">
-        <span class="field-label">📄 Documents</span>
-        <button id="add-btn" class="capsule capsule-dark sources-add">+ Parcourir mes fichiers</button>
-        <span class="sources-hint">PDF, Word, Excel, PowerPoint, texte, Markdown, CSV</span>
-      </div>
-      <div class="add-section">
-        <span class="field-label">📁 Google Drive</span>
-        <div class="add-row">
-          <input id="drive-input" type="url" placeholder="Lien de partage Google Drive" class="key-input">
-          <button id="drive-add" class="capsule capsule-dark">Ajouter</button>
-        </div>
-        <span class="sources-hint">Le fichier doit être partagé « Tout le monde avec le lien »</span>
-      </div>
+    <div class="add-row">
+      <input id="link-input" type="url" class="key-input" placeholder="https://exemple.com/article" hidden>
+      <button id="add-btn" class="capsule capsule-dark sources-add">+ Parcourir mes fichiers</button>
     </div>
     <button id="key-btn" class="key-link">Réglages IA : à configurer</button>
     <input id="file-input" type="file" hidden
