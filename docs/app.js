@@ -562,6 +562,50 @@ function showView(id) {
   });
 }
 
+/* ---------- menu contextuel (⋮) ---------- */
+
+const itemMenu = document.getElementById("item-menu");
+
+function makeKebab(actions) {
+  const kebab = document.createElement("button");
+  kebab.className = "kebab";
+  kebab.setAttribute("aria-label", "Options");
+  kebab.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>';
+  kebab.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openItemMenu(kebab, actions);
+  });
+  return kebab;
+}
+
+function openItemMenu(anchor, actions) {
+  itemMenu.innerHTML = "";
+  for (const action of actions) {
+    const button = document.createElement("button");
+    button.className = "menu-item" + (action.danger ? " danger" : "");
+    button.textContent = action.label;
+    button.addEventListener("click", () => {
+      itemMenu.hidden = true;
+      action.run();
+    });
+    itemMenu.appendChild(button);
+  }
+  itemMenu.hidden = false;
+  const rect = anchor.getBoundingClientRect();
+  const width = itemMenu.offsetWidth;
+  const height = itemMenu.offsetHeight;
+  const top = Math.min(rect.bottom + 6, window.innerHeight - height - 12);
+  const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+  itemMenu.style.top = `${top}px`;
+  itemMenu.style.left = `${left}px`;
+}
+
+document.addEventListener("click", (event) => {
+  if (!itemMenu.hidden && !itemMenu.contains(event.target) && !event.target.closest(".kebab")) {
+    itemMenu.hidden = true;
+  }
+});
+
 /* ---------- projets ---------- */
 
 async function renderProjects() {
@@ -571,7 +615,7 @@ async function renderProjects() {
   projects.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   for (const project of projects) {
     const count = discussions.filter((d) => d.projectId === project.id).length;
-    const card = document.createElement("button");
+    const card = document.createElement("div");
     card.className = "project-card";
 
     const icon = document.createElement("span");
@@ -590,7 +634,14 @@ async function renderProjects() {
     meta.className = "project-meta";
     meta.textContent = `${count} discussion${count > 1 ? "s" : ""}`;
 
-    card.append(icon, title, bio, meta);
+    const head = document.createElement("span");
+    head.className = "card-head";
+    head.append(title, makeKebab([
+      { label: "Renommer", run: async () => { await openProject(project.id); openEditPanel(); } },
+      { label: "Supprimer", danger: true, run: () => deleteProject(project) },
+    ]));
+
+    card.append(icon, head, bio, meta);
     card.addEventListener("click", () => openProject(project.id));
     projectsGrid.appendChild(card);
   }
@@ -636,20 +687,28 @@ async function renderDiscussions() {
       day: "numeric", month: "short",
     });
 
-    const del = document.createElement("button");
-    del.className = "capsule";
-    del.textContent = "Supprimer";
-    del.addEventListener("click", async (event) => {
-      event.stopPropagation();
-      del.disabled = true;
-      await dbDelete("discussions", discussion.id);
-      renderDiscussions();
-    });
-
-    item.append(name, date, del);
+    item.append(name, date, makeKebab([
+      { label: "Renommer", run: () => renameDiscussion(discussion) },
+      { label: "Supprimer", danger: true, run: async () => {
+          if (!confirm(`Supprimer la discussion « ${discussion.title} » ?`)) return;
+          await dbDelete("discussions", discussion.id);
+          renderDiscussions();
+        } },
+    ]));
     item.addEventListener("click", () => openDiscussion(discussion.id));
     discussionsList.appendChild(item);
   }
+}
+
+async function renameDiscussion(discussion) {
+  const title = prompt("Nouveau titre de la discussion :", discussion.title);
+  if (!title || !title.trim()) return;
+  discussion.title = title.trim();
+  await dbPut("discussions", [discussion]);
+  if (currentDiscussion && currentDiscussion.id === discussion.id) {
+    discussionTitleEl.textContent = discussion.title;
+  }
+  renderDiscussions();
 }
 
 document.getElementById("new-project-btn").addEventListener("click", async () => {
@@ -688,13 +747,18 @@ document.getElementById("back-project").addEventListener("click", async () => {
   showView("view-project");
 });
 
-document.getElementById("delete-project-btn").addEventListener("click", async () => {
-  if (!confirm(`Supprimer le projet « ${currentProject.title} » et toutes ses discussions et sources ?`)) return;
-  const chunks = (await dbAll("chunks")).filter((c) => c.projectId === currentProject.id);
+async function deleteProject(project) {
+  if (!confirm(`Supprimer le projet « ${project.title} » et toutes ses discussions et sources ?`)) return;
+  const chunks = (await dbAll("chunks")).filter((c) => c.projectId === project.id);
   for (const chunk of chunks) await dbDelete("chunks", chunk.id);
-  const discussions = (await dbAll("discussions")).filter((d) => d.projectId === currentProject.id);
+  const discussions = (await dbAll("discussions")).filter((d) => d.projectId === project.id);
   for (const d of discussions) await dbDelete("discussions", d.id);
-  await dbDelete("projects", currentProject.id);
+  await dbDelete("projects", project.id);
+  if (currentProject && currentProject.id === project.id) currentProject = null;
+}
+
+document.getElementById("delete-project-btn").addEventListener("click", async () => {
+  await deleteProject(currentProject);
   await renderProjects();
   showView("view-projects");
 });
@@ -841,7 +905,8 @@ sourcesClose.addEventListener("click", closeSources);
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
-    if (!keyPanel.hidden) keyPanel.hidden = true;
+    if (!itemMenu.hidden) itemMenu.hidden = true;
+    else if (!keyPanel.hidden) keyPanel.hidden = true;
     else if (!editPanel.hidden) editPanel.hidden = true;
     else if (!sourcesPanel.hidden) closeSources();
   }

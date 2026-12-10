@@ -396,22 +396,21 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   padding: 16px;
   border: none;
   border-radius: 20px;
-  background: var(--surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+  background: none;
   cursor: pointer;
   text-align: left;
   color: var(--ink);
   font-family: inherit;
-  transition: box-shadow .15s ease;
+  transition: background .15s ease;
 }
 
-.project-card:hover { box-shadow: 0 3px 12px rgba(0, 0, 0, .08); }
+.project-card:hover { background: var(--fill); box-shadow: none; }
 
 .project-icon {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  background: var(--fill);
+  background: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -453,13 +452,69 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   gap: 10px;
   padding: 12px 14px;
   border-radius: 16px;
-  background: var(--fill);
+  background: none;
   cursor: pointer;
 }
 
-.discussion-item:hover { background: var(--fill-hover); }
+.discussion-item:hover { background: var(--fill); }
 
 .discussion-item .source-name { flex: 1; }
+
+.kebab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.kebab:hover { background: var(--fill); color: var(--ink); }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.card-head .project-title { flex: 1; min-width: 0; }
+
+.item-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 170px;
+  padding: 6px;
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .16);
+}
+
+.menu-item {
+  text-align: left;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.menu-item:hover { background: var(--fill); }
+
+.menu-item.danger { color: #b3261e; }
 
 /* ------- édition de projet ------- */
 
@@ -473,7 +528,7 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   aspect-ratio: 1;
   border: none;
   border-radius: 14px;
-  background: var(--fill);
+  background: none;
   display: flex;
   align-items: center;
   justify-content: center;
