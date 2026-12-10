@@ -255,3 +255,5 @@ body {
 @media (max-width: 560px) {
   .bubble { max-width: 92%; }
 }
+
+[hidden] { display: none !important; }

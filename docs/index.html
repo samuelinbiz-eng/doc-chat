@@ -47,18 +47,26 @@
     <p class="sources-hint">PDF, Word, Excel, PowerPoint, texte, Markdown, CSV. Traitement 100 % local dans votre navigateur.</p>
     <ul id="sources-list" class="sources-list"></ul>
     <button id="add-btn" class="capsule capsule-dark sources-add">+ Ajouter une source</button>
-    <button id="key-btn" class="key-link">Clé API : non définie</button>
+    <button id="key-btn" class="key-link">Réglages IA : à configurer</button>
     <input id="file-input" type="file" hidden
            accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.log">
   </aside>
 
   <aside id="key-panel" class="sources-panel key-panel" hidden>
     <div class="sources-head">
-      <h2>Clé API Mistral</h2>
+      <h2>Réglages IA</h2>
       <button id="key-close" class="capsule">Fermer</button>
     </div>
-    <p class="sources-hint">Créez une clé gratuite sur <a href="https://console.mistral.ai" target="_blank" rel="noopener">console.mistral.ai</a>. Elle reste stockée uniquement dans ce navigateur.</p>
+    <p class="sources-hint">La clé reste stockée uniquement dans ce navigateur.</p>
+    <label class="field-label" for="provider-select">Fournisseur</label>
+    <select id="provider-select" class="key-input">
+      <option value="mistral">Mistral — console.mistral.ai</option>
+      <option value="coarena">CoArena — coarena.ai (GPT-6 Luna gratuit)</option>
+    </select>
+    <label class="field-label" for="key-input">Clé API</label>
     <input id="key-input" type="password" placeholder="Collez votre clé API…" class="key-input">
+    <label class="field-label" for="model-input">Modèle</label>
+    <input id="model-input" type="text" placeholder="gpt-6-luna" class="key-input">
     <button id="key-save" class="capsule capsule-dark sources-add">Enregistrer</button>
   </aside>
 

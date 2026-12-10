@@ -1,10 +1,24 @@
 /* Doc Chat — version 100 % navigateur (GitHub Pages) */
 
-const API_BASE = "https://api.mistral.ai/v1";
-const EMBED_MODEL = "mistral-embed";
-const CHAT_MODEL = "mistral-small-latest";
 const TOP_K = 5;
 const CHUNK_SIZE = 1000;
+
+const PROVIDERS = {
+  mistral: { label: "Mistral", base: "https://api.mistral.ai/v1", model: "mistral-small-latest", embeddings: "mistral-embed" },
+  coarena: { label: "CoArena", base: "https://coarena.ai/api/v1", model: "gpt-6-luna", embeddings: null },
+};
+
+function provider() {
+  return localStorage.getItem("docchat_provider") || "mistral";
+}
+
+function providerConfig() {
+  return PROVIDERS[provider()] || PROVIDERS.mistral;
+}
+
+function model() {
+  return localStorage.getItem("docchat_model") || providerConfig().model;
+}
 
 const messagesEl = document.getElementById("messages");
 const welcomeEl = document.getElementById("welcome");
@@ -197,10 +211,10 @@ function headers() {
 }
 
 async function embed(texts) {
-  const response = await fetch(`${API_BASE}/embeddings`, {
+  const response = await fetch(`${providerConfig().base}/embeddings`, {
     method: "POST",
     headers: headers(),
-    body: JSON.stringify({ model: EMBED_MODEL, inputs: texts }),
+    body: JSON.stringify({ model: providerConfig().embeddings, inputs: texts }),
   });
   if (!response.ok) throw await apiError(response);
   const data = await response.json();
@@ -208,10 +222,10 @@ async function embed(texts) {
 }
 
 async function chatCompletion(messages) {
-  const response = await fetch(`${API_BASE}/chat/completions`, {
+  const response = await fetch(`${providerConfig().base}/chat/completions`, {
     method: "POST",
     headers: headers(),
-    body: JSON.stringify({ model: CHAT_MODEL, messages, temperature: 0.2 }),
+    body: JSON.stringify({ model: model(), messages, temperature: 0.2 }),
   });
   if (!response.ok) throw await apiError(response);
   const data = await response.json();
@@ -224,14 +238,14 @@ async function apiError(response) {
     const data = await response.json();
     if (data.message) detail = data.message;
   } catch {}
-  if (response.status === 401) detail = "Clé API invalide. Vérifiez votre clé dans Sources → Clé API.";
+  if (response.status === 401) detail = "Clé API invalide. Vérifiez vos réglages dans Sources → Réglages IA.";
   return new Error(detail);
 }
 
 /* ---------- indexation ---------- */
 
 async function ingest(file) {
-  if (!apiKey()) throw new Error("Définissez d'abord votre clé API Mistral (Sources → Clé API).");
+  if (!apiKey()) throw new Error("Configurez votre clé API dans Sources → Réglages IA.");
   const parser = PARSERS["." + file.name.split(".").pop().toLowerCase()];
   const sections = await parser(file);
   const chunks = chunkSections(sections);
@@ -269,9 +283,40 @@ function cosine(a, b) {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB) || 1);
 }
 
+const STOPWORDS = new Set(["le","la","les","un","une","des","de","du","et","ou","au","aux","en","dans","pour","par","sur","que","qui","quoi","est","sont","the","of","and","to","in","a","is","are","je","tu","il","elle","nous","vous","ils","elles","ce","cet","cette","ces","mon","ma","mes","ton","ta","tes","son","sa","ses","notre","nos","votre","vos","leur","leurs","ne","pas","plus","comme","avec","sans","quel","quelle","quels","quelles","se","y","d","l","j"]);
+
+function tokenize(text) {
+  return text
+    .toLowerCase()
+    .split(/[^a-zàâäéèêëïîôöùûüçœ0-9]+/)
+    .filter((token) => token.length > 1 && !STOPWORDS.has(token));
+}
+
+function keywordRetrieve(question, all) {
+  const queryTokens = tokenize(question);
+  if (!queryTokens.length) return all.slice(0, TOP_K);
+  return all
+    .map((chunk) => {
+      const lower = chunk.text.toLowerCase();
+      let score = 0;
+      for (const token of queryTokens) {
+        let index = 0;
+        while ((index = lower.indexOf(token, index)) !== -1) {
+          score += 1;
+          index += token.length;
+        }
+      }
+      return { ...chunk, score: score / Math.sqrt(chunk.text.length) };
+    })
+    .filter((chunk) => chunk.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, TOP_K);
+}
+
 async function retrieve(question) {
   const all = await dbAll();
   if (!all.length) return [];
+  if (!providerConfig().embeddings) return keywordRetrieve(question, all);
   const [queryVector] = await embed([question]);
   return all
     .map((chunk) => ({ ...chunk, score: cosine(queryVector, chunk.embedding) }))
@@ -346,7 +391,7 @@ chatForm.addEventListener("submit", async (event) => {
   typing.classList.add("typing");
 
   try {
-    if (!apiKey()) throw new Error("Définissez votre clé API Mistral : bouton Sources → Clé API.");
+    if (!apiKey()) throw new Error("Configurez votre clé API : bouton Sources → Réglages IA.");
     const data = await answer(message);
     typing.textContent = data.content;
     typing.classList.remove("typing");
@@ -384,7 +429,9 @@ document.addEventListener("keydown", (event) => {
 });
 
 async function refreshSources() {
-  keyBtn.textContent = apiKey() ? "Clé API : définie ✓" : "Clé API : non définie";
+  keyBtn.textContent = apiKey()
+    ? `IA : ${providerConfig().label} · ${model()}`
+    : "Réglages IA : à configurer";
   sourcesList.innerHTML = "";
   const all = await dbAll();
   if (!all.length) {
@@ -452,7 +499,18 @@ fileInput.addEventListener("change", async () => {
 
 /* ---------- interface : clé API ---------- */
 
+const providerSelect = document.getElementById("provider-select");
+const modelInput = document.getElementById("model-input");
+
+function syncModelPlaceholder() {
+  modelInput.value = providerConfig().model;
+}
+
+providerSelect.addEventListener("change", syncModelPlaceholder);
+
 keyBtn.addEventListener("click", () => {
+  providerSelect.value = provider();
+  modelInput.value = localStorage.getItem("docchat_model") || providerConfig().model;
   keyInput.value = "";
   keyPanel.hidden = false;
   sourcesPanel.hidden = true;
@@ -463,11 +521,18 @@ keyClose.addEventListener("click", () => (keyPanel.hidden = true));
 
 keySave.addEventListener("click", () => {
   const value = keyInput.value.trim();
-  if (!value) {
+  if (!value && !apiKey()) {
     alert("Collez une clé API valide.");
     return;
   }
-  localStorage.setItem("docchat_key", value);
+  if (value) localStorage.setItem("docchat_key", value);
+  localStorage.setItem("docchat_provider", providerSelect.value);
+  const chosenModel = modelInput.value.trim();
+  if (chosenModel && chosenModel !== providerConfig().model) {
+    localStorage.setItem("docchat_model", chosenModel);
+  } else {
+    localStorage.removeItem("docchat_model");
+  }
   keyPanel.hidden = true;
   refreshSources();
 });

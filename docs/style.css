@@ -283,3 +283,15 @@ body {
 .key-link:hover { color: var(--ink); }
 
 .sources-hint a { color: var(--ink); }
+
+/* [hidden] doit toujours gagner sur display:flex des panneaux */
+[hidden] { display: none !important; }
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin-top: 4px;
+}
+
+select.key-input { appearance: none; -webkit-appearance: none; }
