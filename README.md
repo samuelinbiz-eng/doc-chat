@@ -40,3 +40,13 @@ L'application est disponible sur http://localhost:8000
 | `POST` | `/api/sources` | Ajout d'un document (multipart) |
 | `DELETE` | `/api/sources/{id}` | Suppression d'une source |
 | `POST` | `/api/chat` | Question → réponse + citations |
+
+## Version GitHub Pages (sans serveur) 🌐
+
+Le dossier `docs/` contient une version **100 % navigateur**, déployée sur
+GitHub Pages : même interface, mais le parsing des fichiers, les embeddings et
+la recherche se font en JavaScript (PDF.js, mammoth, SheetJS, JSZip), avec
+stockage local IndexedDB. Aucune installation : il suffit d'y définir sa clé
+API Mistral (bouton **Sources → Clé API**), qui reste dans le navigateur.
+
+URL : https://samuelinbiz-eng.github.io/doc-chat/

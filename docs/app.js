@@ -1,0 +1,473 @@
+/* Doc Chat — version 100 % navigateur (GitHub Pages) */
+
+const API_BASE = "https://api.mistral.ai/v1";
+const EMBED_MODEL = "mistral-embed";
+const CHAT_MODEL = "mistral-small-latest";
+const TOP_K = 5;
+const CHUNK_SIZE = 1000;
+
+const messagesEl = document.getElementById("messages");
+const welcomeEl = document.getElementById("welcome");
+const chatEl = document.getElementById("chat");
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+const sendBtn = document.getElementById("send-btn");
+
+const sourcesToggle = document.getElementById("sources-toggle");
+const sourcesPanel = document.getElementById("sources-panel");
+const sourcesClose = document.getElementById("sources-close");
+const sourcesList = document.getElementById("sources-list");
+const addBtn = document.getElementById("add-btn");
+const fileInput = document.getElementById("file-input");
+const keyBtn = document.getElementById("key-btn");
+const keyPanel = document.getElementById("key-panel");
+const keyClose = document.getElementById("key-close");
+const keyInput = document.getElementById("key-input");
+const keySave = document.getElementById("key-save");
+
+const history = [];
+
+/* ---------- base locale (IndexedDB) ---------- */
+
+let dbPromise = null;
+
+function db() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open("docchat", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("chunks", { keyPath: "id" });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  return dbPromise;
+}
+
+async function dbPut(items) {
+  const database = await db();
+  return new Promise((resolve, reject) => {
+    const tx = database.transaction("chunks", "readwrite");
+    items.forEach((item) => tx.objectStore("chunks").put(item));
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function dbAll() {
+  const database = await db();
+  return new Promise((resolve, reject) => {
+    const tx = database.transaction("chunks", "readonly");
+    const request = tx.objectStore("chunks").getAll();
+    tx.oncomplete = () => resolve(request.result);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function dbDeleteBySource(sourceId) {
+  const database = await db();
+  return new Promise((resolve, reject) => {
+    const tx = database.transaction("chunks", "readwrite");
+    const store = tx.objectStore("chunks");
+    const request = store.getAllKeys();
+    request.onsuccess = () => {
+      request.result
+        .filter((key) => key.startsWith(`${sourceId}:`))
+        .forEach((key) => store.delete(key));
+    };
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/* ---------- parsing des documents ---------- */
+
+const PARSERS = {
+  ".pdf": parsePdf,
+  ".docx": parseDocx,
+  ".xlsx": parseXlsx,
+  ".pptx": parsePptx,
+  ".txt": parseText,
+  ".md": parseText,
+  ".csv": parseText,
+  ".log": parseText,
+};
+
+function supported(name) {
+  const ext = "." + name.split(".").pop().toLowerCase();
+  return Object.keys(PARSERS).includes(ext);
+}
+
+async function parsePdf(file) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const buffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const sections = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const text = content.items.map((item) => item.str).join(" ").trim();
+    if (text) sections.push({ location: `page ${i}`, text });
+  }
+  return sections;
+}
+
+async function parseDocx(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const result = await mammoth.extractRawText({ arrayBuffer });
+  const sections = [];
+  result.value.split("\n\n").forEach((block, i) => {
+    if (block.trim()) sections.push({ location: `paragraphe ${i + 1}`, text: block });
+  });
+  return sections;
+}
+
+async function parseXlsx(file) {
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: "array" });
+  const sections = [];
+  for (const name of workbook.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1 });
+    rows.forEach((row, i) => {
+      const cells = row.filter((cell) => cell !== null && cell !== undefined).map(String);
+      if (cells.length) sections.push({ location: `feuille « ${name} », ligne ${i + 1}`, text: cells.join(" | ") });
+    });
+  }
+  return sections;
+}
+
+async function parsePptx(file) {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const slideFiles = Object.keys(zip.files)
+    .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+    .sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+  const sections = [];
+  for (let i = 0; i < slideFiles.length; i++) {
+    const xml = await zip.files[slideFiles[i]].async("string");
+    const lines = [...xml.matchAll(/<a:t>([^<]*)<\/a:t>/g)]
+      .map((match) => match[1].trim())
+      .filter(Boolean);
+    if (lines.length) sections.push({ location: `diapositive ${i + 1}`, text: lines.join("\n") });
+  }
+  return sections;
+}
+
+async function parseText(file) {
+  const text = await file.text();
+  const sections = [];
+  text.split("\n\n").forEach((block, i) => {
+    if (block.trim()) sections.push({ location: `bloc ${i + 1}`, text: block });
+  });
+  return sections;
+}
+
+function chunkSections(sections) {
+  const chunks = [];
+  for (const section of sections) {
+    const text = section.text.split(/\s+/).join(" ");
+    if (text.length <= CHUNK_SIZE) {
+      chunks.push({ location: section.location, text });
+      continue;
+    }
+    const words = text.split(" ");
+    let current = [];
+    let size = 0;
+    for (const word of words) {
+      current.push(word);
+      size += word.length + 1;
+      if (size >= CHUNK_SIZE) {
+        chunks.push({ location: section.location, text: current.join(" ") });
+        current = [];
+        size = 0;
+      }
+    }
+    if (current.length) chunks.push({ location: section.location, text: current.join(" ") });
+  }
+  return chunks;
+}
+
+/* ---------- API Mistral ---------- */
+
+function apiKey() {
+  return localStorage.getItem("docchat_key") || "";
+}
+
+function headers() {
+  return { "Content-Type": "application/json", Authorization: `Bearer ${apiKey()}` };
+}
+
+async function embed(texts) {
+  const response = await fetch(`${API_BASE}/embeddings`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ model: EMBED_MODEL, inputs: texts }),
+  });
+  if (!response.ok) throw await apiError(response);
+  const data = await response.json();
+  return data.data.map((item) => item.embedding);
+}
+
+async function chatCompletion(messages) {
+  const response = await fetch(`${API_BASE}/chat/completions`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ model: CHAT_MODEL, messages, temperature: 0.2 }),
+  });
+  if (!response.ok) throw await apiError(response);
+  const data = await response.json();
+  return data.choices[0].message.content;
+}
+
+async function apiError(response) {
+  let detail = `Erreur ${response.status}`;
+  try {
+    const data = await response.json();
+    if (data.message) detail = data.message;
+  } catch {}
+  if (response.status === 401) detail = "Clé API invalide. Vérifiez votre clé dans Sources → Clé API.";
+  return new Error(detail);
+}
+
+/* ---------- indexation ---------- */
+
+async function ingest(file) {
+  if (!apiKey()) throw new Error("Définissez d'abord votre clé API Mistral (Sources → Clé API).");
+  const parser = PARSERS["." + file.name.split(".").pop().toLowerCase()];
+  const sections = await parser(file);
+  const chunks = chunkSections(sections);
+  if (!chunks.length) throw new Error("Aucun texte extractible dans ce fichier.");
+
+  const sourceId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  for (let start = 0; start < chunks.length; start += 32) {
+    const batch = chunks.slice(start, start + 32);
+    const vectors = await embed(batch.map((chunk) => chunk.text));
+    const items = batch.map((chunk, i) => ({
+      id: `${sourceId}:${start + i}`,
+      sourceId,
+      source: file.name,
+      location: chunk.location,
+      text: chunk.text,
+      embedding: vectors[i],
+    }));
+    await dbPut(items);
+    addBtn.textContent = `Import ${Math.min(start + 32, chunks.length)}/${chunks.length}…`;
+  }
+  return chunks.length;
+}
+
+/* ---------- recherche + réponse ---------- */
+
+function cosine(a, b) {
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB) || 1);
+}
+
+async function retrieve(question) {
+  const all = await dbAll();
+  if (!all.length) return [];
+  const [queryVector] = await embed([question]);
+  return all
+    .map((chunk) => ({ ...chunk, score: cosine(queryVector, chunk.embedding) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, TOP_K);
+}
+
+const SYSTEM_PROMPT = `Tu es Doc Chat, un assistant qui répond uniquement à partir des sources fournies.
+Cite chaque information au format [source · emplacement], par exemple [rapport.pdf · page 3].
+Si la réponse ne se trouve pas dans les sources, dis-le clairement.
+Réponds en français, de façon concise.`;
+
+async function answer(question) {
+  const hits = await retrieve(question);
+  if (!hits.length) {
+    return { content: "Aucune source n'est indexée. Ajoutez des documents via le bouton Sources.", sources: [] };
+  }
+  const context = hits.map((hit) => `[${hit.source} · ${hit.location}]\n${hit.text}`).join("\n\n---\n\n");
+  const messages = [
+    { role: "system", content: SYSTEM_PROMPT },
+    ...history.slice(-8),
+    { role: "user", content: `Sources :\n\n${context}\n\n---\n\nQuestion : ${question}` },
+  ];
+  const content = await chatCompletion(messages);
+  const used = [];
+  const seen = new Set();
+  for (const hit of hits) {
+    const key = `${hit.source}|${hit.location}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      used.push({ source: hit.source, location: hit.location });
+    }
+  }
+  return { content, sources: used };
+}
+
+/* ---------- interface : chat ---------- */
+
+function addBubble(role, content) {
+  welcomeEl.hidden = true;
+  const bubble = document.createElement("div");
+  bubble.className = `bubble ${role}`;
+  bubble.textContent = content;
+  messagesEl.appendChild(bubble);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return bubble;
+}
+
+function addCitations(bubble, sources) {
+  if (!sources || !sources.length) return;
+  const wrap = document.createElement("div");
+  wrap.className = "citations";
+  for (const s of sources) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = `${s.source} · ${s.location}`;
+    wrap.appendChild(chip);
+  }
+  bubble.appendChild(wrap);
+}
+
+chatForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = chatInput.value.trim();
+  if (!message) return;
+
+  chatInput.value = "";
+  sendBtn.disabled = true;
+  addBubble("user", message);
+
+  const typing = addBubble("bot", "Réflexion…");
+  typing.classList.add("typing");
+
+  try {
+    if (!apiKey()) throw new Error("Définissez votre clé API Mistral : bouton Sources → Clé API.");
+    const data = await answer(message);
+    typing.textContent = data.content;
+    typing.classList.remove("typing");
+    addCitations(typing, data.sources);
+    history.push({ role: "user", content: message });
+    history.push({ role: "assistant", content: data.content });
+  } catch (error) {
+    typing.textContent = `Erreur : ${error.message}`;
+    typing.classList.remove("typing");
+  } finally {
+    sendBtn.disabled = false;
+    chatInput.focus();
+  }
+});
+
+/* ---------- interface : sources ---------- */
+
+function openSources() {
+  sourcesPanel.hidden = false;
+  sourcesToggle.setAttribute("aria-expanded", "true");
+  refreshSources();
+}
+
+function closeSources() {
+  sourcesPanel.hidden = true;
+}
+
+sourcesToggle.addEventListener("click", () => (sourcesPanel.hidden ? openSources() : closeSources()));
+sourcesClose.addEventListener("click", closeSources);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (!keyPanel.hidden) keyPanel.hidden = true;
+    else if (!sourcesPanel.hidden) closeSources();
+  }
+});
+
+async function refreshSources() {
+  keyBtn.textContent = apiKey() ? "Clé API : définie ✓" : "Clé API : non définie";
+  sourcesList.innerHTML = "";
+  const all = await dbAll();
+  if (!all.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty";
+    empty.textContent = "Aucune source pour le moment.";
+    sourcesList.appendChild(empty);
+    return;
+  }
+  const sources = {};
+  for (const chunk of all) {
+    const entry = sources[chunk.sourceId] || (sources[chunk.sourceId] = { name: chunk.source, chunks: 0 });
+    entry.chunks += 1;
+  }
+  Object.entries(sources).forEach(([id, source]) => {
+    const item = document.createElement("li");
+    item.className = "source-item";
+
+    const name = document.createElement("span");
+    name.className = "source-name";
+    name.textContent = source.name;
+
+    const meta = document.createElement("span");
+    meta.className = "source-meta";
+    meta.textContent = `${source.chunks} extraits`;
+
+    const del = document.createElement("button");
+    del.className = "capsule";
+    del.textContent = "Supprimer";
+    del.addEventListener("click", async () => {
+      del.disabled = true;
+      await dbDeleteBySource(id);
+      refreshSources();
+    });
+
+    item.append(name, meta, del);
+    sourcesList.appendChild(item);
+  });
+}
+
+addBtn.addEventListener("click", () => fileInput.click());
+
+fileInput.addEventListener("change", async () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  if (!supported(file.name)) {
+    alert("Format non supporté. Formats : PDF, Word, Excel, PowerPoint, texte, Markdown, CSV.");
+    fileInput.value = "";
+    return;
+  }
+
+  addBtn.disabled = true;
+  addBtn.textContent = "Import en cours…";
+  try {
+    await ingest(file);
+  } catch (error) {
+    alert(`Erreur : ${error.message}`);
+  } finally {
+    fileInput.value = "";
+    addBtn.disabled = false;
+    addBtn.textContent = "+ Ajouter une source";
+    refreshSources();
+  }
+});
+
+/* ---------- interface : clé API ---------- */
+
+keyBtn.addEventListener("click", () => {
+  keyInput.value = "";
+  keyPanel.hidden = false;
+  sourcesPanel.hidden = true;
+  keyInput.focus();
+});
+
+keyClose.addEventListener("click", () => (keyPanel.hidden = true));
+
+keySave.addEventListener("click", () => {
+  const value = keyInput.value.trim();
+  if (!value) {
+    alert("Collez une clé API valide.");
+    return;
+  }
+  localStorage.setItem("docchat_key", value);
+  keyPanel.hidden = true;
+  refreshSources();
+});
