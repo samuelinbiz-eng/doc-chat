@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Doc Chat</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="conversation">
+      <span class="conversation-name">Nouvelle discussion</span>
+    </div>
+    <button id="sources-toggle" class="capsule" aria-expanded="false">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      Sources
+    </button>
+  </header>
+
+  <main id="chat" class="chat">
+    <div id="welcome" class="welcome">
+      <h1>Doc Chat</h1>
+      <p>Posez vos questions sur vos documents.<br>Ajoutez des sources avec le bouton en haut à droite.</p>
+    </div>
+    <div id="messages" class="messages"></div>
+  </main>
+
+  <footer class="composer">
+    <form id="chat-form">
+      <input id="chat-input" type="text" placeholder="Écrivez votre question…" autocomplete="off" autofocus>
+      <button type="submit" class="capsule capsule-dark" id="send-btn">Envoyer</button>
+    </form>
+  </footer>
+
+  <aside id="sources-panel" class="sources-panel" hidden>
+    <div class="sources-head">
+      <h2>Sources</h2>
+      <button id="sources-close" class="capsule">Fermer</button>
+    </div>
+    <p class="sources-hint">PDF, Word, Excel, PowerPoint, texte, Markdown, CSV.</p>
+    <ul id="sources-list" class="sources-list"></ul>
+    <button id="add-btn" class="capsule capsule-dark sources-add">+ Ajouter une source</button>
+    <input id="file-input" type="file" hidden
+           accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.log">
+  </aside>
+
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
