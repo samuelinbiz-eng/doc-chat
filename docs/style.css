@@ -117,8 +117,8 @@ body {
   flex-direction: column;
   gap: 14px;
   padding: 8px 0 20px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%);
 }
 
 .welcome {
@@ -306,7 +306,33 @@ body {
 
 .source-item .capsule { padding: 6px 14px; font-size: 14px; flex-shrink: 0; }
 
-.sources-add { justify-content: center; }
+.source-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.source-type-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+
+.source-type-icon .favicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.sources-add {
+  justify-content: center;
+  padding-top: 15px;
+  padding-bottom: 15px;
+}
 
 @media (max-width: 560px) {
   .bubble { max-width: 92%; }
@@ -423,8 +449,8 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   flex-direction: column;
   gap: 22px;
   padding: 4px 0 12px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%);
 }
 
 .section-title {

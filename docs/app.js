@@ -34,6 +34,25 @@ const MENU_ICONS = {
   type: menuIcon('<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>'),
 };
 
+function sourceTypeIcon(name, type) {
+  const ext = (name.includes(".") ? name.split(".").pop() : "").toLowerCase();
+  const docIcon = (text) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>${text ? `<text x="12" y="17.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">${text}</text>` : ""}</svg>`;
+  if (type === "web") {
+    const domain = (name.split("/")[0] || "").replace(/^www\./, "");
+    if (domain) return `<img class="favicon" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32" width="16" height="16" alt="">`;
+    return docIcon("");
+  }
+  if (type === "drive" && !ext) {
+    return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 0-9 6 6 0 0 0-11.6 1.6A4 4 0 0 0 6 19z"/></svg>';
+  }
+  if (ext === "pdf") return docIcon("PDF");
+  if (["doc", "docx", "odt"].includes(ext)) return docIcon("DOC");
+  if (["xls", "xlsx", "csv", "ods"].includes(ext)) return docIcon("XLS");
+  if (["ppt", "pptx", "odp"].includes(ext)) return docIcon("PPT");
+  if (["txt", "md", "rtf"].includes(ext)) return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>';
+  return docIcon("");
+}
+
 const ACCENT_COLORS = ["#1c1b1a", "#b3261e", "#e8590c", "#2f9e44", "#1971c2", "#6741d9", "#d6336c", "#0b7285"];
 
 const SVG_ATTRS = 'width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
@@ -768,6 +787,7 @@ async function openProject(id) {
   projectTitleEl.style.color = accent;
   discFilter.value = "";
   await renderDiscussions();
+  updateSourcesCount();
   showView("view-project");
 }
 
@@ -1137,7 +1157,21 @@ function setAddIdle() {
   addBtn.textContent = TABS[activeTab].browse ? "+ Parcourir mes fichiers" : "Ajouter";
 }
 
+const sourcesCountLabels = [
+  document.getElementById("sources-count"),
+  document.getElementById("sources-count-chat"),
+].filter(Boolean);
+
+async function updateSourcesCount() {
+  if (!currentProject) return;
+  const all = await dbAll("chunks");
+  const count = new Set(all.filter((c) => c.projectId === currentProject.id).map((c) => c.sourceId)).size;
+  const text = `${count} source${count > 1 ? "s" : ""}`;
+  for (const label of sourcesCountLabels) label.textContent = text;
+}
+
 async function refreshSources() {
+  updateSourcesCount();
   keyBtn.textContent = apiKey()
     ? `IA : ${providerConfig().label} · ${model()}`
     : "Réglages IA : à configurer";
@@ -1161,9 +1195,17 @@ async function refreshSources() {
     const item = document.createElement("li");
     item.className = "source-item";
 
+    const icon = document.createElement("span");
+    icon.className = "source-type-icon";
+    icon.innerHTML = sourceTypeIcon(source.name, source.type);
+
     const name = document.createElement("span");
     name.className = "source-name";
     name.textContent = source.name;
+
+    const label = document.createElement("span");
+    label.className = "source-label";
+    label.append(icon, name);
 
     const meta = document.createElement("span");
     meta.className = "source-meta";
@@ -1178,7 +1220,7 @@ async function refreshSources() {
       refreshSources();
     });
 
-    item.append(name, meta, del);
+    item.append(label, meta, del);
     sourcesList.appendChild(item);
   });
 }
