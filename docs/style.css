@@ -79,7 +79,7 @@ body {
 .sources-toggle-btn { flex-shrink: 0; }
 
 .app-greeting {
-  font-size: 32px;
+  font-size: 40px;
   font-weight: 700;
   letter-spacing: -.02em;
   color: var(--ink);
@@ -117,6 +117,8 @@ body {
   flex-direction: column;
   gap: 14px;
   padding: 8px 0 20px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), transparent 100%);
 }
 
 .welcome {
@@ -405,30 +407,6 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .icon-btn:hover { background: var(--fill); }
 
-.stats-bar {
-  display: flex;
-  gap: 24px;
-  padding: 2px 2px 14px;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.stat-num {
-  font-size: 21px;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.stat-label {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ink-soft);
-}
-
 .list-tools {
   display: flex;
   align-items: center;
@@ -438,19 +416,6 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 #project-filter { flex: 1; min-width: 0; width: auto; }
 
-.sort-select {
-  flex-shrink: 0;
-  border: none;
-  background: var(--fill);
-  border-radius: var(--radius);
-  padding: 12px 14px;
-  font-size: 14px;
-  font-weight: 500;
-  font-family: inherit;
-  color: var(--ink);
-  cursor: pointer;
-}
-
 .home-main {
   flex: 1;
   overflow-y: auto;
@@ -458,6 +423,8 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   flex-direction: column;
   gap: 22px;
   padding: 4px 0 12px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 40px), transparent 100%);
 }
 
 .section-title {

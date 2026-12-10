@@ -578,10 +578,10 @@ const appGreeting = document.getElementById("app-greeting");
 const appDate = document.getElementById("app-date");
 const settingsHomeBtn = document.getElementById("settings-home");
 const settingsChatBtn = document.getElementById("settings-chat");
-const statsBar = document.getElementById("stats-bar");
 const recentSection = document.getElementById("recent-section");
 const recentList = document.getElementById("recent-list");
-const projectSort = document.getElementById("project-sort");
+const projectSortBtn = document.getElementById("project-sort-btn");
+let projectSortMode = "recent";
 const heroMenuBtn = document.getElementById("hero-menu-btn");
 const discFilter = document.getElementById("disc-filter");
 const discSortBtn = document.getElementById("disc-sort-btn");
@@ -674,28 +674,6 @@ document.addEventListener("click", (event) => {
 
 /* ---------- projets ---------- */
 
-function renderStats(projects, discussions, chunks) {
-  const sources = new Set(chunks.map((c) => c.sourceId)).size;
-  const stats = [
-    [projects.length, projects.length > 1 ? "projets" : "projet"],
-    [discussions.length, discussions.length > 1 ? "discussions" : "discussion"],
-    [sources, sources > 1 ? "sources" : "source"],
-  ];
-  statsBar.innerHTML = "";
-  for (const [value, label] of stats) {
-    const block = document.createElement("div");
-    block.className = "stat";
-    const num = document.createElement("span");
-    num.className = "stat-num";
-    num.textContent = value;
-    const name = document.createElement("span");
-    name.className = "stat-label";
-    name.textContent = label;
-    block.append(num, name);
-    statsBar.appendChild(block);
-  }
-}
-
 function renderRecent(discussions, projects) {
   const recent = discussions
     .filter((d) => d.projectId)
@@ -737,13 +715,12 @@ async function renderProjects() {
   const visible = query
     ? projects.filter((p) => (p.title || "").toLowerCase().includes(query))
     : projects;
-  const sortMode = projectSort.value || "recent";
+  const sortMode = projectSortMode;
   visible.sort((a, b) => {
     if (sortMode === "name") return (a.title || "").localeCompare(b.title || "", "fr");
     if (sortMode === "sources") return (sourceCounts.get(b.id) || 0) - (sourceCounts.get(a.id) || 0);
     return (b.createdAt || 0) - (a.createdAt || 0);
   });
-  renderStats(projects, discussions, chunks);
   renderRecent(discussions, projects);
   for (const project of visible) {
     const count = sourceCounts.get(project.id) || 0;
@@ -874,7 +851,13 @@ function updateGreeting() {
 }
 
 projectFilter.addEventListener("input", () => renderProjects());
-projectSort.addEventListener("change", () => renderProjects());
+projectSortBtn.addEventListener("click", () => {
+  openItemMenu(projectSortBtn, [
+    { label: "Plus récents", icon: MENU_ICONS.clock, run: () => { projectSortMode = "recent"; renderProjects(); } },
+    { label: "Nom A→Z", icon: MENU_ICONS.type, run: () => { projectSortMode = "name"; renderProjects(); } },
+    { label: "Sources", icon: MENU_ICONS.download, run: () => { projectSortMode = "sources"; renderProjects(); } },
+  ]);
+});
 
 document.getElementById("new-project-btn").addEventListener("click", async () => {
   const project = {
