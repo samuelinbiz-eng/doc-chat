@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AboutDoc Ai</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -63,14 +63,22 @@
   </header>
   <div class="project-hero">
     <button id="project-icon-btn" class="project-hero-icon" aria-label="Modifier le projet"></button>
-    <h2 class="project-hero-title" id="project-title"></h2>
+    <div class="hero-row">
+      <h2 class="project-hero-title" id="project-title"></h2>
+      <button id="hero-menu-btn" class="kebab" aria-label="Options du projet"></button>
+    </div>
   </div>
   <main class="chat">
+    <div class="disc-tools">
+      <input id="disc-filter" type="text" class="key-input" placeholder="Rechercher une discussion…">
+      <button id="disc-sort-btn" class="icon-btn" aria-label="Trier les discussions">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+      </button>
+    </div>
     <div id="discussions-list" class="discussions-list"></div>
   </main>
   <footer class="composer">
     <button id="new-discussion-btn" class="capsule capsule-dark sources-add">+ Nouvelle discussion</button>
-    <button id="delete-project-btn" class="key-link">Supprimer ce projet</button>
   </footer>
 </div>
 
@@ -165,11 +173,13 @@
   <input id="edit-title" type="text" class="key-input" placeholder="Titre du projet">
   <label class="field-label">Icône</label>
   <div id="icon-presets" class="icon-grid"></div>
+  <label class="field-label">Couleur</label>
+  <div id="color-presets" class="color-grid"></div>
   <button id="edit-save" class="capsule capsule-dark sources-add">Enregistrer</button>
 </aside>
 
 <div id="item-menu" class="item-menu" hidden></div>
 
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

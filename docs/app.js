@@ -20,6 +20,22 @@ function model() {
   return localStorage.getItem("docchat_model") || providerConfig().model;
 }
 
+function menuIcon(paths) {
+  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+}
+
+const MENU_ICONS = {
+  pen: menuIcon('<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'),
+  trash: menuIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
+  pin: menuIcon('<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>'),
+  download: menuIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+  sliders: menuIcon('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'),
+  clock: menuIcon('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'),
+  type: menuIcon('<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>'),
+};
+
+const ACCENT_COLORS = ["#1c1b1a", "#b3261e", "#e8590c", "#2f9e44", "#1971c2", "#6741d9", "#d6336c", "#0b7285"];
+
 const SVG_ATTRS = 'width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 
 const ICONS = [
@@ -566,6 +582,10 @@ const statsBar = document.getElementById("stats-bar");
 const recentSection = document.getElementById("recent-section");
 const recentList = document.getElementById("recent-list");
 const projectSort = document.getElementById("project-sort");
+const heroMenuBtn = document.getElementById("hero-menu-btn");
+const discFilter = document.getElementById("disc-filter");
+const discSortBtn = document.getElementById("disc-sort-btn");
+const colorPresets = document.getElementById("color-presets");
 const projectTitleEl = document.getElementById("project-title");
 const projectIconBtn = document.getElementById("project-icon-btn");
 const discussionsList = document.getElementById("discussions-list");
@@ -621,7 +641,15 @@ function openItemMenu(anchor, actions) {
   for (const action of actions) {
     const button = document.createElement("button");
     button.className = "menu-item" + (action.danger ? " danger" : "");
-    button.textContent = action.label;
+    if (action.icon) {
+      const icon = document.createElement("span");
+      icon.className = "menu-icon";
+      icon.innerHTML = action.icon;
+      button.appendChild(icon);
+    }
+    const label = document.createElement("span");
+    label.textContent = action.label;
+    button.appendChild(label);
     button.addEventListener("click", () => {
       itemMenu.hidden = true;
       action.run();
@@ -725,6 +753,7 @@ async function renderProjects() {
     const icon = document.createElement("span");
     icon.className = "project-icon";
     icon.innerHTML = project.icon || ICONS[0].svg;
+    icon.style.color = project.color || "var(--ink)";
 
     const title = document.createElement("span");
     title.className = "project-title";
@@ -737,8 +766,8 @@ async function renderProjects() {
     const head = document.createElement("span");
     head.className = "card-head";
     head.append(title, makeKebab([
-      { label: "Renommer", run: async () => { await openProject(project.id); openEditPanel(); } },
-      { label: "Supprimer", danger: true, run: () => deleteProject(project) },
+      { label: "Renommer", icon: MENU_ICONS.pen, run: async () => { await openProject(project.id); openEditPanel(); } },
+      { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: () => deleteProject(project) },
     ]));
 
     card.append(icon, head, meta);
@@ -757,15 +786,27 @@ async function openProject(id) {
   if (!currentProject) return;
   projectTitleEl.textContent = currentProject.title;
   projectIconBtn.innerHTML = currentProject.icon || ICONS[0].svg;
+  const accent = currentProject.color || "var(--ink)";
+  projectIconBtn.style.color = accent;
+  projectTitleEl.style.color = accent;
+  discFilter.value = "";
   await renderDiscussions();
   showView("view-project");
 }
 
+let discSortMode = "recent";
+
 async function renderDiscussions() {
   const all = await dbAll("discussions");
-  const mine = all
-    .filter((d) => d.projectId === currentProject.id)
-    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  const query = (discFilter.value || "").trim().toLowerCase();
+  const mine = all.filter(
+    (d) => d.projectId === currentProject.id && (!query || (d.title || "").toLowerCase().includes(query)),
+  );
+  mine.sort((a, b) => {
+    if (!!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
+    if (discSortMode === "name") return (a.title || "").localeCompare(b.title || "", "fr");
+    return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+  });
   discussionsList.innerHTML = "";
   if (!mine.length) {
     const empty = document.createElement("p");
@@ -778,6 +819,13 @@ async function renderDiscussions() {
     const item = document.createElement("div");
     item.className = "discussion-item";
 
+    if (discussion.pinned) {
+      const flag = document.createElement("span");
+      flag.className = "pin-flag";
+      flag.innerHTML = MENU_ICONS.pin;
+      item.appendChild(flag);
+    }
+
     const name = document.createElement("span");
     name.className = "source-name";
     name.textContent = discussion.title;
@@ -789,8 +837,13 @@ async function renderDiscussions() {
     });
 
     item.append(name, date, makeKebab([
-      { label: "Renommer", run: () => renameDiscussion(discussion) },
-      { label: "Supprimer", danger: true, run: async () => {
+      { label: discussion.pinned ? "Désépingler" : "Épingler", icon: MENU_ICONS.pin, run: async () => {
+          discussion.pinned = !discussion.pinned;
+          await dbPut("discussions", [discussion]);
+          renderDiscussions();
+        } },
+      { label: "Renommer", icon: MENU_ICONS.pen, run: () => renameDiscussion(discussion) },
+      { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: async () => {
           if (!confirm(`Supprimer la discussion « ${discussion.title} » ?`)) return;
           await dbDelete("discussions", discussion.id);
           renderDiscussions();
@@ -868,15 +921,10 @@ async function deleteProject(project) {
   if (currentProject && currentProject.id === project.id) currentProject = null;
 }
 
-document.getElementById("delete-project-btn").addEventListener("click", async () => {
-  await deleteProject(currentProject);
-  await renderProjects();
-  showView("view-projects");
-});
-
 /* ---------- édition du projet (titre, bio, icône SVG) ---------- */
 
 let selectedIconSvg = null;
+let selectedColor = null;
 
 function renderIconPresets() {
   iconPresets.innerHTML = "";
@@ -892,12 +940,74 @@ function renderIconPresets() {
   }
 }
 
+function renderColorPresets() {
+  colorPresets.innerHTML = "";
+  for (const color of ACCENT_COLORS) {
+    const option = document.createElement("button");
+    option.className = "color-option" + (color === selectedColor ? " active" : "");
+    option.style.background = color;
+    option.setAttribute("aria-label", `Couleur ${color}`);
+    option.addEventListener("click", () => {
+      selectedColor = color;
+      renderColorPresets();
+    });
+    colorPresets.appendChild(option);
+  }
+}
+
 function openEditPanel() {
   editTitle.value = currentProject.title;
   selectedIconSvg = currentProject.icon || ICONS[0].svg;
+  selectedColor = currentProject.color || ACCENT_COLORS[0];
   renderIconPresets();
+  renderColorPresets();
   editPanel.hidden = false;
 }
+
+async function exportProject() {
+  const all = await dbAll("discussions");
+  const mine = all
+    .filter((d) => d.projectId === currentProject.id)
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const lines = [`# ${currentProject.title}`, ""];
+  for (const discussion of mine) {
+    lines.push(`## ${discussion.title}`, "");
+    for (const message of discussion.history || []) {
+      lines.push(message.role === "user" ? `**Vous :** ${message.content}` : `**IA :** ${message.content}`, "");
+    }
+  }
+  const blob = new Blob([lines.join("\n")], { type: "text/markdown" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${currentProject.title || "projet"}.md`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+heroMenuBtn.addEventListener("click", () => {
+  openItemMenu(heroMenuBtn, [
+    { label: "Modifier", icon: MENU_ICONS.sliders, run: () => openEditPanel() },
+    { label: "Exporter", icon: MENU_ICONS.download, run: () => exportProject() },
+    { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: async () => {
+        if (!confirm(`Supprimer le projet « ${currentProject.title} » ?`)) return;
+        await deleteProject(currentProject);
+        await renderProjects();
+        showView("view-projects");
+      } },
+  ]);
+});
+
+discSortBtn.addEventListener("click", () => {
+  openItemMenu(discSortBtn, [
+    { label: "Plus récentes", icon: MENU_ICONS.clock, run: () => { discSortMode = "recent"; renderDiscussions(); } },
+    { label: "Nom A→Z", icon: MENU_ICONS.type, run: () => { discSortMode = "name"; renderDiscussions(); } },
+  ]);
+});
+
+discFilter.addEventListener("input", () => renderDiscussions());
 
 projectIconBtn.addEventListener("click", openEditPanel);
 
@@ -908,9 +1018,13 @@ editSave.addEventListener("click", async () => {
   if (selectedIconSvg) {
     currentProject.icon = selectedIconSvg;
   }
+  currentProject.color = selectedColor;
   await dbPut("projects", [currentProject]);
   projectTitleEl.textContent = currentProject.title;
   projectIconBtn.innerHTML = currentProject.icon;
+  const accent = currentProject.color || "var(--ink)";
+  projectIconBtn.style.color = accent;
+  projectTitleEl.style.color = accent;
   editPanel.hidden = true;
 });
 
