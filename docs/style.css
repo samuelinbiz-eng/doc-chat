@@ -70,6 +70,18 @@ body {
   padding: 16px 0;
 }
 
+.app-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-greeting {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
 .app-title {
   font-size: 34px;
   font-weight: 700;

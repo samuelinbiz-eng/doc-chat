@@ -558,6 +558,7 @@ const discussionTitleEl = document.getElementById("discussion-title");
 
 const projectsGrid = document.getElementById("projects-grid");
 const projectFilter = document.getElementById("project-filter");
+const appGreeting = document.getElementById("app-greeting");
 const projectTitleEl = document.getElementById("project-title");
 const projectIconBtn = document.getElementById("project-icon-btn");
 const discussionsList = document.getElementById("discussions-list");
@@ -740,6 +741,13 @@ async function renameDiscussion(discussion) {
     discussionTitleEl.textContent = discussion.title;
   }
   renderDiscussions();
+}
+
+function updateGreeting() {
+  const hour = new Date().getHours();
+  const hello = hour >= 6 && hour < 18 ? "Bonjour" : "Bonsoir";
+  const date = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  appGreeting.textContent = `${hello} • ${date}`;
 }
 
 projectFilter.addEventListener("input", () => renderProjects());
@@ -1096,6 +1104,7 @@ keySave.addEventListener("click", () => {
 /* ---------- démarrage ---------- */
 
 (async function init() {
+  updateGreeting();
   await renderProjects();
   showView("view-projects");
 })();
