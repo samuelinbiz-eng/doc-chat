@@ -1162,12 +1162,28 @@ const sourcesCountLabels = [
   document.getElementById("sources-count-chat"),
 ].filter(Boolean);
 
+const sourcesAvatarHosts = [
+  document.getElementById("sources-avatars"),
+  document.getElementById("sources-avatars-chat"),
+].filter(Boolean);
+
 async function updateSourcesCount() {
   if (!currentProject) return;
-  const all = await dbAll("chunks");
-  const count = new Set(all.filter((c) => c.projectId === currentProject.id).map((c) => c.sourceId)).size;
-  const text = `${count} source${count > 1 ? "s" : ""}`;
+  const all = (await dbAll("chunks")).filter((c) => c.projectId === currentProject.id);
+  const grouped = new Map();
+  for (const chunk of all) {
+    if (!grouped.has(chunk.sourceId)) {
+      grouped.set(chunk.sourceId, { name: chunk.source, type: chunk.type || "docs" });
+    }
+  }
+  const entries = Array.from(grouped.values());
+  const text = `${entries.length} source${entries.length > 1 ? "s" : ""}`;
   for (const label of sourcesCountLabels) label.textContent = text;
+  const shown = entries.slice(0, 3);
+  const avatars = shown
+    .map((s) => `<span class="source-avatar">${sourceTypeIcon(s.name, s.type)}</span>`)
+    .join("");
+  for (const host of sourcesAvatarHosts) host.innerHTML = avatars;
 }
 
 async function refreshSources() {

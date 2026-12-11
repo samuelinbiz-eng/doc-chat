@@ -16,7 +16,7 @@
 html, body { height: 100%; }
 
 body {
-  font-family: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
@@ -326,6 +326,37 @@ body {
   width: 16px;
   height: 16px;
   border-radius: 4px;
+}
+
+.sources-avatars {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.source-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+.source-avatar + .source-avatar { margin-left: -6px; }
+
+.source-avatar svg {
+  width: 12px;
+  height: 12px;
+}
+
+.source-avatar .favicon {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
 }
 
 .sources-add {
