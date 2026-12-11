@@ -762,3 +762,80 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 .icon-option.active { background: var(--accent); color: #fff; }
 
 .bio-input { resize: vertical; font-family: inherit; font-size: 15px; }
+
+/* ------- stats, quick prompts, empty states, filtre actif ------- */
+
+.project-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.stat-chip {
+  background: var(--fill);
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 13px;
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.quick-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 16px;
+}
+
+.quick-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: none;
+  background: var(--fill);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  padding: 15px 18px;
+  border-radius: 18px;
+  cursor: pointer;
+  transition: background .15s ease;
+}
+
+.quick-card:hover { background: var(--fill-hover); }
+
+.quick-card .menu-icon { color: var(--ink-soft); }
+.quick-card .menu-icon svg { width: 18px; height: 18px; }
+
+.empty-state {
+  text-align: center;
+  padding: 34px 18px;
+  color: var(--ink-soft);
+  font-size: 15.5px;
+  font-weight: 500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.icon-btn.filter-on {
+  background: var(--ink);
+  color: #fff;
+}
+
+.menu-header {
+  padding: 10px 16px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.menu-item.active { font-weight: 700; }

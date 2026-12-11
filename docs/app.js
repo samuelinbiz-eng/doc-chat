@@ -33,7 +33,16 @@ const MENU_ICONS = {
   sliders: menuIcon('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'),
   clock: menuIcon('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'),
   type: menuIcon('<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>'),
+  filter: menuIcon('<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>'),
+  check: menuIcon('<polyline points="20 6 9 17 4 12"/>'),
+  sparkles: menuIcon('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>'),
 };
+
+const QUICK_PROMPTS = [
+  { label: "Résumer les sources", prompt: "Résume l'ensemble de mes sources en quelques points." },
+  { label: "Extraire les points clés", prompt: "Extrais les points clés de mes sources." },
+  { label: "Générer un plan", prompt: "Génère un plan structuré à partir de mes sources." },
+];
 
 function sourceTypeIcon(name, type) {
   const ext = (name.includes(".") ? name.split(".").pop() : "").toLowerCase();
@@ -605,6 +614,8 @@ let projectSortMode = "recent";
 const heroMenuBtn = document.getElementById("hero-menu-btn");
 const discFilter = document.getElementById("disc-filter");
 const discSortBtn = document.getElementById("disc-sort-btn");
+const quickPromptsEl = document.getElementById("quick-prompts");
+const projectStatsEl = document.getElementById("project-stats");
 const colorPresets = document.getElementById("color-presets");
 const projectTitleEl = document.getElementById("project-title");
 const projectIconBtn = document.getElementById("project-icon-btn");
@@ -659,8 +670,15 @@ function makeKebab(actions) {
 function openItemMenu(anchor, actions) {
   itemMenu.innerHTML = "";
   for (const action of actions) {
+    if (action.header) {
+      const head = document.createElement("div");
+      head.className = "menu-header";
+      head.textContent = action.label;
+      itemMenu.appendChild(head);
+      continue;
+    }
     const button = document.createElement("button");
-    button.className = "menu-item" + (action.danger ? " danger" : "");
+    button.className = "menu-item" + (action.danger ? " danger" : "") + (action.active ? " active" : "");
     if (action.icon) {
       const icon = document.createElement("span");
       icon.className = "menu-icon";
@@ -787,30 +805,114 @@ async function openProject(id) {
   projectIconBtn.style.color = accent;
   projectTitleEl.style.color = accent;
   discFilter.value = "";
+  discFilterMode = { type: "all", value: null };
   await renderDiscussions();
   updateSourcesCount();
   showView("view-project");
 }
 
 let discSortMode = "recent";
+let discFilterMode = { type: "all", value: null };
+
+async function projectSourceEntries() {
+  const all = (await dbAll("chunks")).filter((c) => c.projectId === currentProject.id);
+  const grouped = new Map();
+  for (const chunk of all) {
+    if (!grouped.has(chunk.sourceId)) {
+      grouped.set(chunk.sourceId, { name: chunk.source, type: chunk.type || "docs" });
+    }
+  }
+  return Array.from(grouped.values());
+}
+
+async function renderProjectStats(discussions) {
+  if (!currentProject || !projectStatsEl) return;
+  const sources = await projectSourceEntries();
+  const list = discussions || (await dbAll("discussions")).filter((d) => d.projectId === currentProject.id);
+  const last = list.reduce((max, d) => Math.max(max, d.updatedAt || d.createdAt || 0), 0);
+  const chips = [
+    `${sources.length} source${sources.length > 1 ? "s" : ""}`,
+    `${list.length} discussion${list.length > 1 ? "s" : ""}`,
+  ];
+  if (last) chips.push("maj " + new Date(last).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }));
+  projectStatsEl.innerHTML = chips.map((c) => `<span class="stat-chip">${escapeHtml(c)}</span>`).join("");
+}
+
+function renderQuickPrompts(visibleCount) {
+  if (!quickPromptsEl) return;
+  const query = (discFilter.value || "").trim();
+  const noFilter = discFilterMode.type === "all";
+  const show = visibleCount <= 2 && !query && noFilter;
+  quickPromptsEl.hidden = !show;
+  if (!show) return;
+  quickPromptsEl.innerHTML = "";
+  for (const qp of QUICK_PROMPTS) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "quick-card";
+    card.innerHTML = `<span class="menu-icon">${MENU_ICONS.sparkles}</span><span>${escapeHtml(qp.label)}</span>`;
+    card.addEventListener("click", () => startQuickPrompt(qp.prompt));
+    quickPromptsEl.appendChild(card);
+  }
+}
+
+async function startQuickPrompt(prompt) {
+  const discussion = {
+    id: uid(),
+    projectId: currentProject.id,
+    title: prompt.length > 40 ? `${prompt.slice(0, 40)}…` : prompt,
+    history: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  await dbPut("discussions", [discussion]);
+  await openDiscussion(discussion.id);
+  chatInput.value = prompt;
+  chatForm.dispatchEvent(new Event("submit", { cancelable: true }));
+}
 
 async function renderDiscussions() {
   const all = await dbAll("discussions");
   const query = (discFilter.value || "").trim().toLowerCase();
-  const mine = all.filter(
-    (d) => d.projectId === currentProject.id && (!query || (d.title || "").toLowerCase().includes(query)),
-  );
+  const mine = all.filter((d) => {
+    if (d.projectId !== currentProject.id) return false;
+    if (query && !(d.title || "").toLowerCase().includes(query)) return false;
+    if (discFilterMode.type === "pinned" && !d.pinned) return false;
+    if (discFilterMode.type === "date" && (d.updatedAt || d.createdAt || 0) < Date.now() - 7 * 864e5) return false;
+    if (discFilterMode.type === "source" && !(d.sources || []).includes(discFilterMode.value)) return false;
+    return true;
+  });
   mine.sort((a, b) => {
     if (!!b.pinned !== !!a.pinned) return b.pinned ? 1 : -1;
     if (discSortMode === "name") return (a.title || "").localeCompare(b.title || "", "fr");
     return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
   });
+  discSortBtn.classList.toggle("filter-on", discFilterMode.type !== "all");
+  await renderProjectStats(mine);
+  renderQuickPrompts(mine.length);
   discussionsList.innerHTML = "";
   if (!mine.length) {
-    const empty = document.createElement("p");
-    empty.className = "empty";
-    empty.textContent = "Aucune discussion. Lancez la première !";
-    discussionsList.appendChild(empty);
+    const state = document.createElement("div");
+    state.className = "empty-state";
+    const text = document.createElement("p");
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "capsule capsule-dark";
+    if ((discFilter.value || "").trim()) {
+      text.textContent = `Aucun résultat pour « ${discFilter.value.trim()} »`;
+      action.textContent = "Effacer la recherche";
+      action.addEventListener("click", () => { discFilter.value = ""; renderDiscussions(); });
+    } else if (discFilterMode.type !== "all") {
+      text.textContent = "Aucune discussion pour ce filtre";
+      action.textContent = "Retirer le filtre";
+      action.addEventListener("click", () => { discFilterMode = { type: "all", value: null }; renderDiscussions(); });
+    } else {
+      text.textContent = "Aucune discussion. Lancez la première !";
+      action.textContent = "+ Nouvelle discussion";
+      action.addEventListener("click", () => newDiscussionBtn.click());
+    }
+    state.append(text, action);
+    discussionsList.appendChild(state);
     return;
   }
   for (const discussion of mine) {
@@ -897,7 +999,8 @@ document.getElementById("back-projects").addEventListener("click", async () => {
   showView("view-projects");
 });
 
-document.getElementById("new-discussion-btn").addEventListener("click", async () => {
+const newDiscussionBtn = document.getElementById("new-discussion-btn");
+newDiscussionBtn.addEventListener("click", async () => {
   const discussion = {
     id: uid(),
     projectId: currentProject.id,
@@ -1004,11 +1107,26 @@ heroMenuBtn.addEventListener("click", () => {
   ]);
 });
 
-discSortBtn.addEventListener("click", () => {
-  openItemMenu(discSortBtn, [
-    { label: "Plus récentes", icon: MENU_ICONS.clock, run: () => { discSortMode = "recent"; renderDiscussions(); } },
-    { label: "Nom A→Z", icon: MENU_ICONS.type, run: () => { discSortMode = "name"; renderDiscussions(); } },
-  ]);
+discSortBtn.addEventListener("click", async () => {
+  const sources = await projectSourceEntries();
+  const actions = [
+    { label: "Trier", header: true },
+    { label: "Plus récentes", icon: MENU_ICONS.clock, active: discSortMode === "recent", run: () => { discSortMode = "recent"; renderDiscussions(); } },
+    { label: "Nom A→Z", icon: MENU_ICONS.type, active: discSortMode === "name", run: () => { discSortMode = "name"; renderDiscussions(); } },
+    { label: "Filtrer", header: true },
+    { label: "Toutes", icon: MENU_ICONS.check, active: discFilterMode.type === "all", run: () => { discFilterMode = { type: "all", value: null }; renderDiscussions(); } },
+    { label: "Épinglées", icon: MENU_ICONS.pin, active: discFilterMode.type === "pinned", run: () => { discFilterMode = { type: "pinned", value: null }; renderDiscussions(); } },
+    { label: "7 derniers jours", icon: MENU_ICONS.filter, active: discFilterMode.type === "date", run: () => { discFilterMode = { type: "date", value: null }; renderDiscussions(); } },
+  ];
+  for (const src of sources) {
+    actions.push({
+      label: src.name,
+      icon: sourceTypeIcon(src.name, src.type),
+      active: discFilterMode.type === "source" && discFilterMode.value === src.name,
+      run: () => { discFilterMode = { type: "source", value: src.name }; renderDiscussions(); },
+    });
+  }
+  openItemMenu(discSortBtn, actions);
 });
 
 discFilter.addEventListener("input", () => renderDiscussions());
@@ -1172,6 +1290,11 @@ chatForm.addEventListener("submit", async (event) => {
     addCitations(typing, data.sources);
     history.push({ role: "user", content: message });
     history.push({ role: "assistant", content: data.content });
+    if (data.sources && data.sources.length) {
+      currentDiscussion.sources = Array.from(
+        new Set([...(currentDiscussion.sources || []), ...data.sources.map((src) => src.source)]),
+      );
+    }
     currentDiscussion.history = history;
     currentDiscussion.updatedAt = Date.now();
     if (currentDiscussion.title === "Nouvelle discussion") {
