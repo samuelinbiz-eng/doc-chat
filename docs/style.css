@@ -839,3 +839,42 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 }
 
 .menu-item.active { font-weight: 700; }
+
+/* ------- actions rapides accueil, carte +, vue liste, ouvrir récent ------- */
+
+.quick-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 0 4px;
+}
+
+.card-add {
+  border: 2px dashed var(--fill-hover);
+  border-radius: 20px;
+  color: var(--ink-soft);
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.card-add:hover { border-color: var(--ink-soft); background: var(--fill); }
+.card-add .project-icon { color: var(--ink-soft); }
+
+.projects-grid.list-mode { display: flex; flex-direction: column; }
+
+.projects-grid.list-mode .project-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
+}
+
+.projects-grid.list-mode .project-card:hover { background: var(--fill); }
+.projects-grid.list-mode .card-head { flex: 1; }
+.projects-grid.list-mode .card-add { border-style: dashed; }
+
+.recent-open {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 6px 14px;
+  font-size: 14px;
+}

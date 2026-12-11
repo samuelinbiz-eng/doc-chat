@@ -36,6 +36,9 @@ const MENU_ICONS = {
   filter: menuIcon('<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>'),
   check: menuIcon('<polyline points="20 6 9 17 4 12"/>'),
   sparkles: menuIcon('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>'),
+  open: menuIcon('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>'),
+  copy: menuIcon('<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+  book: menuIcon('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'),
 };
 
 const QUICK_PROMPTS = [
@@ -603,6 +606,10 @@ const discussionTitleEl = document.getElementById("discussion-title");
 
 const projectsGrid = document.getElementById("projects-grid");
 const projectFilter = document.getElementById("project-filter");
+const projectFilterClear = document.getElementById("project-filter-clear");
+const projectViewBtn = document.getElementById("project-view-btn");
+const quickImportBtn = document.getElementById("quick-import-btn");
+const newProjectBtn = document.getElementById("new-project-btn");
 const appGreeting = document.getElementById("app-greeting");
 const appDate = document.getElementById("app-date");
 const settingsHomeBtn = document.getElementById("settings-home");
@@ -732,7 +739,17 @@ function renderRecent(discussions, projects) {
     meta.className = "source-meta";
     meta.textContent = project ? project.title : "";
 
-    item.append(name, meta);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "capsule recent-open";
+    open.textContent = "Ouvrir";
+    open.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      await openProject(discussion.projectId);
+      await openDiscussion(discussion.id);
+    });
+
+    item.append(name, meta, open);
     item.addEventListener("click", async () => {
       await openProject(discussion.projectId);
       await openDiscussion(discussion.id);
@@ -760,6 +777,9 @@ async function renderProjects() {
     return (b.createdAt || 0) - (a.createdAt || 0);
   });
   renderRecent(discussions, projects);
+  const listMode = (localStorage.getItem("docchat_view") || "grid") === "list";
+  projectsGrid.classList.toggle("list-mode", listMode);
+  if (projectViewBtn) projectViewBtn.innerHTML = listMode ? VIEW_ICON_GRID : VIEW_ICON_LIST;
   for (const project of visible) {
     const count = sourceCounts.get(project.id) || 0;
     const card = document.createElement("div");
@@ -781,7 +801,10 @@ async function renderProjects() {
     const head = document.createElement("span");
     head.className = "card-head";
     head.append(title, makeKebab([
+      { label: "Ouvrir", icon: MENU_ICONS.open, run: () => openProject(project.id) },
       { label: "Renommer", icon: MENU_ICONS.pen, run: async () => { await openProject(project.id); openEditPanel(); } },
+      { label: "Gérer les sources", icon: MENU_ICONS.book, run: async () => { await openProject(project.id); openSources(); } },
+      { label: "Dupliquer", icon: MENU_ICONS.copy, run: () => duplicateProject(project) },
       { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: () => deleteProject(project) },
     ]));
 
@@ -794,6 +817,29 @@ async function renderProjects() {
       ? '<p class="empty">Aucun projet ne correspond au filtre.</p>'
       : '<p class="empty">Aucun projet. Créez-en un !</p>';
   }
+  const addCard = document.createElement("button");
+  addCard.type = "button";
+  addCard.className = "project-card card-add";
+  addCard.innerHTML = '<span class="project-icon">+</span><span class="project-title">Nouveau projet</span>';
+  addCard.addEventListener("click", () => newProjectBtn.click());
+  projectsGrid.appendChild(addCard);
+  if (projectFilterClear) projectFilterClear.hidden = !query;
+}
+
+const VIEW_ICON_LIST = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
+const VIEW_ICON_GRID = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>';
+
+async function duplicateProject(project) {
+  const newId = uid();
+  const copy = { ...project, id: newId, title: `${project.title} (copie)`, createdAt: Date.now() };
+  await dbPut("projects", [copy]);
+  const chunks = (await dbAll("chunks")).filter((c) => c.projectId === project.id);
+  for (const chunk of chunks) await dbPut("chunks", [{ ...chunk, id: uid(), projectId: newId }]);
+  const discussions = (await dbAll("discussions")).filter((d) => d.projectId === project.id);
+  for (const d of discussions) {
+    await dbPut("discussions", [{ ...d, id: uid(), projectId: newId, createdAt: Date.now(), updatedAt: Date.now() }]);
+  }
+  await renderProjects();
 }
 
 async function openProject(id) {
@@ -982,7 +1028,26 @@ projectSortBtn.addEventListener("click", () => {
   ]);
 });
 
-document.getElementById("new-project-btn").addEventListener("click", async () => {
+projectFilterClear.addEventListener("click", () => {
+  projectFilter.value = "";
+  renderProjects();
+});
+
+projectViewBtn.addEventListener("click", () => {
+  const listMode = (localStorage.getItem("docchat_view") || "grid") === "list";
+  localStorage.setItem("docchat_view", listMode ? "grid" : "list");
+  renderProjects();
+});
+
+quickImportBtn.addEventListener("click", async () => {
+  const project = { id: uid(), title: "Nouveau projet", icon: ICONS[0].svg, color: "", createdAt: Date.now() };
+  await dbPut("projects", [project]);
+  await renderProjects();
+  await openProject(project.id);
+  openSources();
+});
+
+newProjectBtn.addEventListener("click", async () => {
   const project = {
     id: uid(),
     title: "Nouveau projet",
