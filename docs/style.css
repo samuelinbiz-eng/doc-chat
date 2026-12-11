@@ -91,11 +91,11 @@ body {
   color: var(--ink-soft);
 }
 
-.app-title {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -.01em;
-  color: var(--ink-soft);
+.app-logo {
+  height: 30px;
+  width: auto;
+  display: block;
+  margin-bottom: 6px;
 }
 
 .conversation { display: flex; align-items: center; gap: 10px; min-width: 0; }
