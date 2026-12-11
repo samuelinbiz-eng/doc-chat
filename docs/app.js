@@ -1050,11 +1050,90 @@ async function openDiscussion(id) {
 
 /* ---------- interface : chat ---------- */
 
+/* ---------- markdown (réponses du bot) ---------- */
+
+function escapeHtml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function mdInline(s) {
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+  s = s.replace(/\[([^\]]+)\]\((https?:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + codes[i] + "</code>");
+  return s;
+}
+
+function mdToHtml(text) {
+  const lines = escapeHtml(text).split(/\r?\n/);
+  const out = [];
+  let para = [];
+  let list = null;
+  const flushPara = () => {
+    if (para.length) { out.push("<p>" + para.map(mdInline).join("<br>") + "</p>"); para = []; }
+  };
+  const closeList = () => { if (list) { out.push("</" + list + ">"); list = null; } };
+  const openList = (t) => { if (list !== t) { closeList(); out.push("<" + t + ">"); list = t; } };
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^```/.test(line.trim())) {
+      flushPara(); closeList();
+      const code = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i].trim())) { code.push(lines[i]); i++; }
+      i++;
+      out.push("<pre><code>" + code.join("\n") + "</code></pre>");
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) {
+      flushPara(); closeList();
+      const lvl = Math.min(h[1].length + 2, 6);
+      out.push("<h" + lvl + ">" + mdInline(h[2]) + "</h" + lvl + ">");
+      i++; continue;
+    }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
+      flushPara(); closeList(); out.push("<hr>"); i++; continue;
+    }
+    const bq = line.match(/^&gt;\s?(.*)$/);
+    if (bq) {
+      flushPara(); closeList();
+      out.push("<blockquote>" + mdInline(bq[1]) + "</blockquote>");
+      i++; continue;
+    }
+    const ul = line.match(/^\s*[-*•]\s+(.*)$/);
+    if (ul) { flushPara(); openList("ul"); out.push("<li>" + mdInline(ul[1]) + "</li>"); i++; continue; }
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (ol) { flushPara(); openList("ol"); out.push("<li>" + mdInline(ol[1]) + "</li>"); i++; continue; }
+    if (line.includes("|") && i + 1 < lines.length && lines[i + 1].includes("-") && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1])) {
+      flushPara(); closeList();
+      const parseRow = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+      const header = parseRow(line);
+      i += 2;
+      const body = [];
+      while (i < lines.length && lines[i].includes("|")) { body.push(parseRow(lines[i])); i++; }
+      let t = "<table><thead><tr>" + header.map((c) => "<th>" + mdInline(c) + "</th>").join("") + "</tr></thead>";
+      if (body.length) t += "<tbody>" + body.map((r) => "<tr>" + r.map((c) => "<td>" + mdInline(c) + "</td>").join("") + "</tr>").join("") + "</tbody>";
+      t += "</table>";
+      out.push(t);
+      continue;
+    }
+    if (line.trim() === "") { flushPara(); closeList(); i++; continue; }
+    para.push(line); i++;
+  }
+  flushPara(); closeList();
+  return out.join("");
+}
+
 function addBubble(role, content, scroll = true) {
   welcomeEl.hidden = true;
   const bubble = document.createElement("div");
   bubble.className = role === "user" ? "bubble user" : "bot-message";
-  bubble.textContent = content;
+  if (role === "user") bubble.textContent = content;
+  else bubble.innerHTML = mdToHtml(content);
   messagesEl.appendChild(bubble);
   if (scroll) chatEl.scrollTop = chatEl.scrollHeight;
   return bubble;
@@ -1088,7 +1167,7 @@ chatForm.addEventListener("submit", async (event) => {
   try {
     if (!apiKey()) throw new Error("Configurez votre clé API : bouton Sources → Réglages IA.");
     const data = await answer(message);
-    typing.textContent = data.content;
+    typing.innerHTML = mdToHtml(data.content);
     typing.classList.remove("typing");
     addCitations(typing, data.sources);
     history.push({ role: "user", content: message });
@@ -1101,7 +1180,7 @@ chatForm.addEventListener("submit", async (event) => {
     }
     await dbPut("discussions", [currentDiscussion]);
   } catch (error) {
-    typing.textContent = `Erreur : ${error.message}`;
+    typing.innerHTML = mdToHtml(`Erreur : ${error.message}`);
     typing.classList.remove("typing");
   } finally {
     sendBtn.disabled = false;

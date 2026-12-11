@@ -162,9 +162,46 @@ body {
   padding: 2px 8px;
   font-size: 16px;
   line-height: 1.6;
-  white-space: pre-wrap;
   word-wrap: break-word;
 }
+
+.bot-message p { margin: 0 0 10px; }
+.bot-message p:last-child { margin-bottom: 0; }
+.bot-message h3, .bot-message h4, .bot-message h5, .bot-message h6 {
+  margin: 14px 0 6px;
+  font-size: 16.5px;
+  font-weight: 700;
+}
+.bot-message ul, .bot-message ol { margin: 0 0 10px; padding-left: 22px; }
+.bot-message li { margin: 3px 0; }
+.bot-message li:last-child { margin-bottom: 0; }
+.bot-message code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  background: var(--fill);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.bot-message pre {
+  background: var(--fill);
+  padding: 12px 14px;
+  border-radius: 12px;
+  overflow-x: auto;
+  margin: 0 0 10px;
+}
+.bot-message pre code { background: none; padding: 0; font-size: 13.5px; line-height: 1.5; }
+.bot-message blockquote {
+  margin: 0 0 10px;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--fill-hover);
+  color: var(--ink-soft);
+}
+.bot-message a { color: var(--ink); font-weight: 600; text-decoration: underline; }
+.bot-message hr { border: none; border-top: 1px solid var(--fill-hover); margin: 12px 0; }
+.bot-message table { border-collapse: collapse; margin: 0 0 10px; font-size: 15px; display: block; overflow-x: auto; }
+.bot-message th, .bot-message td { padding: 6px 12px; text-align: left; }
+.bot-message th { font-weight: 700; border-bottom: 2px solid var(--fill-hover); }
+.bot-message tbody tr:nth-child(even) { background: var(--fill); }
 
 .bot-message.typing { color: var(--ink-soft); font-style: italic; }
 
