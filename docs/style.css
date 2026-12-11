@@ -92,10 +92,10 @@ body {
 }
 
 .app-logo {
-  height: 30px;
+  height: 28px;
   width: auto;
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .conversation { display: flex; align-items: center; gap: 10px; min-width: 0; }
