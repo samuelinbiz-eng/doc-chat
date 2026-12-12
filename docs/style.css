@@ -647,20 +647,31 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   background: var(--surface);
   border: none;
   border-radius: 24px;
-  padding: 16px 14px 18px;
+  padding: 16px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
-.projects-panel .section-title { padding: 0 4px; }
+.projects-panel .section-title { padding: 0 4px; flex-shrink: 0; }
+
+.projects-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 2px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+}
 
 .home-main {
   flex: 1;
-  overflow-y: auto;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 4px 0 12px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
 
 .section-title {
@@ -751,6 +762,26 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   letter-spacing: -.02em;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+.chat-list {
+  overflow: hidden;
+  -webkit-mask-image: none;
+  mask-image: none;
+  gap: 10px;
+  padding: 0 0 8px;
+}
+
+.discussions-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface);
+  border: none;
+  border-radius: 24px;
+  padding: 12px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
 
 .composer .key-link { margin-top: 8px; }
@@ -989,12 +1020,6 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 .menu-item.active { font-weight: 700; }
 
 /* ------- actions rapides accueil, carte +, vue liste, ouvrir récent ------- */
-
-.quick-actions {
-  display: flex;
-  gap: 8px;
-  padding: 0 0 4px;
-}
 
 .card-add {
   border: 2px dashed var(--fill-hover);
