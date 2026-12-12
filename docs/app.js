@@ -6,7 +6,8 @@ const CHUNK_SIZE = 1000;
 const PROVIDERS = {
   mistral: { label: "Mistral", base: "https://api.mistral.ai/v1", model: "mistral-small-latest", embeddings: "mistral-embed" },
   coarena: { label: "CoArena", base: "https://coarena.ai/api/v1", model: "gpt-6-luna", embeddings: null },
-  groq: { label: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", embeddings: null },
+  groq: { label: "Groq", base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b", embeddings: null },
+  openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", model: "openrouter/free", embeddings: null },
   cantrustai: { label: "CanTrustAI", base: "https://api.cantrustai.xyz/v1", model: "z-ai/glm-5.3-flash", embeddings: null, cors: true },
 };
 
@@ -18,8 +19,14 @@ function providerConfig() {
   return PROVIDERS[provider()] || PROVIDERS.mistral;
 }
 
+const RETIRED_GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+
 function model() {
-  return localStorage.getItem("docchat_model") || providerConfig().model;
+  const stored = localStorage.getItem("docchat_model");
+  if (stored && provider() === "groq" && RETIRED_GROQ_MODELS.includes(stored)) {
+    return providerConfig().model;
+  }
+  return stored || providerConfig().model;
 }
 
 function menuIcon(paths) {
