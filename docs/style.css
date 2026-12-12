@@ -730,18 +730,19 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .project-hero {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 0 18px;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 0 10px;
 }
 
 .project-hero-icon {
-  width: 76px;
-  height: 76px;
+  width: 52px;
+  height: 52px;
   padding: 0;
   border: none;
-  border-radius: 20px;
+  border-radius: 16px;
   background: none;
   display: flex;
   align-items: center;
@@ -753,11 +754,11 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .project-hero-icon:hover { background: var(--fill); }
 
-.project-hero-icon { font-size: 46px; line-height: 1; }
-.project-hero-icon svg { width: 56px; height: 56px; }
+.project-hero-icon { font-size: 32px; line-height: 1; }
+.project-hero-icon svg { width: 36px; height: 36px; }
 
 .project-hero-title {
-  font-size: 32px;
+  font-size: 26px;
   font-weight: 700;
   letter-spacing: -.02em;
   color: var(--ink);
@@ -875,7 +876,8 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 
 .hero-row .project-hero-title { flex: 1; min-width: 0; }
@@ -884,8 +886,9 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 0 14px;
+  padding: 2px 0 8px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 #disc-filter { flex: 1; min-width: 0; }
@@ -950,7 +953,9 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  flex-basis: 100%;
+  margin-top: 2px;
+  padding-left: 2px;
 }
 
 .stat-chip {
