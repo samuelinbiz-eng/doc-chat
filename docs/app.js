@@ -39,6 +39,7 @@ const MENU_ICONS = {
   open: menuIcon('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>'),
   copy: menuIcon('<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
   book: menuIcon('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'),
+  eye: menuIcon('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
 };
 
 const QUICK_PROMPTS = [
@@ -1435,6 +1436,60 @@ chatForm.addEventListener("submit", async (event) => {
 
 /* ---------- panneau sources ---------- */
 
+async function renameSource(sourceId, newName) {
+  const chunks = (await dbAll("chunks")).filter((c) => c.sourceId === sourceId);
+  const oldName = chunks.length ? chunks[0].source : null;
+  for (const chunk of chunks) await dbPut("chunks", [{ ...chunk, source: newName }]);
+  if (oldName) {
+    for (const discussion of await dbAll("discussions")) {
+      if (Array.isArray(discussion.sources) && discussion.sources.includes(oldName)) {
+        await dbPut("discussions", [{ ...discussion, sources: discussion.sources.map((s) => (s === oldName ? newName : s)) }]);
+      }
+    }
+  }
+  updateSourcesCount();
+}
+
+async function removeSourceFromDiscussions(name) {
+  for (const discussion of await dbAll("discussions")) {
+    if (Array.isArray(discussion.sources) && discussion.sources.includes(name)) {
+      await dbPut("discussions", [{ ...discussion, sources: discussion.sources.filter((s) => s !== name) }]);
+    }
+  }
+}
+
+const sourcePreview = document.getElementById("source-preview");
+const previewList = document.getElementById("preview-list");
+const previewTitle = document.getElementById("preview-title");
+
+async function openSourcePreview(sourceId, name) {
+  previewTitle.textContent = name;
+  previewList.innerHTML = "";
+  const chunks = (await dbAll("chunks")).filter((c) => c.sourceId === sourceId);
+  if (!chunks.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Aucun extrait pour cette source.";
+    previewList.appendChild(li);
+  }
+  for (const chunk of chunks.slice(0, 60)) {
+    const li = document.createElement("li");
+    li.className = "preview-item";
+    const loc = document.createElement("span");
+    loc.className = "preview-location";
+    loc.textContent = chunk.location || "extrait";
+    const text = document.createElement("p");
+    text.className = "preview-text";
+    const content = chunk.text || "";
+    text.textContent = content.length > 320 ? `${content.slice(0, 320)}…` : content;
+    li.append(loc, text);
+    previewList.appendChild(li);
+  }
+  sourcePreview.hidden = false;
+}
+
+document.getElementById("preview-back").addEventListener("click", () => (sourcePreview.hidden = true));
+
 function openSources() {
   sourcesPanel.hidden = false;
   refreshSources();
@@ -1451,6 +1506,7 @@ sourcesClose.addEventListener("click", closeSources);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     if (!itemMenu.hidden) itemMenu.hidden = true;
+    else if (!sourcePreview.hidden) sourcePreview.hidden = true;
     else if (!keyPanel.hidden) keyPanel.hidden = true;
     else if (!editPanel.hidden) editPanel.hidden = true;
     else if (!sourcesPanel.hidden) closeSources();
@@ -1552,16 +1608,21 @@ async function refreshSources() {
     meta.className = "source-meta";
     meta.textContent = `${source.chunks} extraits`;
 
-    const del = document.createElement("button");
-    del.className = "capsule";
-    del.textContent = "Supprimer";
-    del.addEventListener("click", async () => {
-      del.disabled = true;
-      await dbDeleteBySource(id);
-      refreshSources();
-    });
-
-    item.append(label, meta, del);
+    item.append(label, meta, makeKebab([
+      { label: "Aperçu", icon: MENU_ICONS.eye, run: () => openSourcePreview(id, source.name) },
+      { label: "Renommer", icon: MENU_ICONS.pen, run: async () => {
+          const name = prompt("Nouveau nom de la source :", source.name);
+          if (!name || !name.trim() || name.trim() === source.name) return;
+          await renameSource(id, name.trim());
+          refreshSources();
+      }},
+      { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: async () => {
+          if (!confirm(`Supprimer la source « ${source.name} » et ses extraits ?`)) return;
+          await dbDeleteBySource(id);
+          await removeSourceFromDiscussions(source.name);
+          refreshSources();
+      }},
+    ]));
     sourcesList.appendChild(item);
   });
 }

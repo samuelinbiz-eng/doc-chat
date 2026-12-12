@@ -6,7 +6,7 @@
 <title>AboutDoc Ai</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -155,6 +155,15 @@
   </div>
   <button id="key-btn" class="key-link">Réglages IA : à configurer</button>
   <input id="file-input" type="file" hidden accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.log">
+  <div id="source-preview" hidden>
+    <div class="sources-head">
+      <button id="preview-back" class="icon-btn" aria-label="Retour">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
+      <h2 id="preview-title">Extraits</h2>
+    </div>
+    <ul id="preview-list" class="preview-list"></ul>
+  </div>
 </aside>
 
 <!-- RÉGLAGES IA -->
@@ -194,6 +203,6 @@
 
 <div id="item-menu" class="item-menu" hidden></div>
 
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>
