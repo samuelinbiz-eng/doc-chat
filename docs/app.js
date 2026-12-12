@@ -113,6 +113,27 @@ const ICONS = [
   { name: "lightbulb", svg: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>` },
 ];
 
+
+/* ---------- emojis de projets ---------- */
+
+const DEFAULT_EMOJI = "\u{1F4C1}";
+
+const EMOJIS = [
+  "\u{1F4C1}", "\u{1F4DA}", "\u{1F4C4}", "\u{1F4BC}", "\u{1F393}", "\u{1F9E0}",
+  "\u{1F52C}", "\u{2696}\u{FE0F}", "\u{1F3E5}", "\u{1F4B0}", "\u{1F4CA}", "\u{1F4C8}",
+  "\u{1F4D6}", "\u{1F4DD}", "\u{1F4E2}", "\u{1F5C2}\u{FE0F}", "\u{1F5C3}\u{FE0F}", "\u{1F4CB}",
+  "\u{1F4E5}", "\u{1F4E6}", "\u{1F5D2}\u{FE0F}", "\u{1F5D3}\u{FE0F}", "\u{1F4C6}", "\u{1F4C5}",
+  "\u{2699}\u{FE0F}", "\u{1F527}", "\u{1F6E0}\u{FE0F}", "\u{1F9F0}", "\u{1F52D}", "\u{1F50D}",
+  "\u{1F310}", "\u{1F30D}", "\u{1F4AC}", "\u{1F4A1}", "\u{1F3AF}", "\u{2B50}",
+  "\u{1F680}", "\u{26A1}", "\u{1F525}", "\u{1F331}",
+];
+
+function projectEmoji(project) {
+  const icon = project && project.icon;
+  if (typeof icon === "string" && icon && !icon.startsWith("<svg")) return icon;
+  return DEFAULT_EMOJI;
+}
+
 function uid() {
   return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
@@ -139,7 +160,7 @@ function db() {
           request.transaction.objectStore("projects").put({
             id: DEFAULT_PROJECT_ID,
             title: "Mon projet",
-            icon: ICONS[0].svg,
+            icon: DEFAULT_EMOJI,
             bio: "",
             createdAt: Date.now(),
           });
@@ -786,8 +807,8 @@ async function renderProjects() {
     card.className = "project-card";
 
     const icon = document.createElement("span");
-    icon.className = "project-icon";
-    icon.innerHTML = project.icon || ICONS[0].svg;
+    icon.className = "project-icon is-emoji";
+    icon.textContent = projectEmoji(project);
     icon.style.color = project.color || "var(--ink)";
 
     const title = document.createElement("span");
@@ -846,7 +867,8 @@ async function openProject(id) {
   currentProject = await dbGet("projects", id);
   if (!currentProject) return;
   projectTitleEl.textContent = currentProject.title;
-  projectIconBtn.innerHTML = currentProject.icon || ICONS[0].svg;
+  projectIconBtn.textContent = projectEmoji(currentProject);
+  projectIconBtn.classList.add("is-emoji");
   const accent = currentProject.color || "var(--ink)";
   projectIconBtn.style.color = accent;
   projectTitleEl.style.color = accent;
@@ -896,7 +918,7 @@ function renderQuickPrompts(visibleCount) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "quick-card";
-    card.innerHTML = `<span class="menu-icon">${MENU_ICONS.sparkles}</span><span>${escapeHtml(qp.label)}</span>`;
+    card.innerHTML = `<span>${escapeHtml(qp.label)}</span>`;
     card.addEventListener("click", () => startQuickPrompt(qp.prompt));
     quickPromptsEl.appendChild(card);
   }
@@ -1040,7 +1062,7 @@ projectViewBtn.addEventListener("click", () => {
 });
 
 quickImportBtn.addEventListener("click", async () => {
-  const project = { id: uid(), title: "Nouveau projet", icon: ICONS[0].svg, color: "", createdAt: Date.now() };
+  const project = { id: uid(), title: "Nouveau projet", icon: EMOJIS[Math.floor(Math.random() * EMOJIS.length)], color: "", createdAt: Date.now() };
   await dbPut("projects", [project]);
   await renderProjects();
   await openProject(project.id);
@@ -1051,7 +1073,7 @@ newProjectBtn.addEventListener("click", async () => {
   const project = {
     id: uid(),
     title: "Nouveau projet",
-    icon: ICONS[Math.floor(Math.random() * ICONS.length)].svg,
+    icon: EMOJIS[Math.floor(Math.random() * EMOJIS.length)],
     createdAt: Date.now(),
   };
   await dbPut("projects", [project]);
@@ -1095,17 +1117,18 @@ async function deleteProject(project) {
 
 /* ---------- édition du projet (titre, bio, icône SVG) ---------- */
 
-let selectedIconSvg = null;
+let selectedEmoji = null;
 let selectedColor = null;
 
 function renderIconPresets() {
   iconPresets.innerHTML = "";
-  for (const icon of ICONS) {
+  for (const emoji of EMOJIS) {
     const option = document.createElement("button");
-    option.className = "icon-option" + (icon.svg === selectedIconSvg ? " active" : "");
-    option.innerHTML = icon.svg;
+    option.className = "icon-option" + (emoji === selectedEmoji ? " active" : "");
+    option.textContent = emoji;
+    option.setAttribute("aria-label", `Emojis ${emoji}`);
     option.addEventListener("click", () => {
-      selectedIconSvg = icon.svg;
+      selectedEmoji = emoji;
       renderIconPresets();
     });
     iconPresets.appendChild(option);
@@ -1129,7 +1152,7 @@ function renderColorPresets() {
 
 function openEditPanel() {
   editTitle.value = currentProject.title;
-  selectedIconSvg = currentProject.icon || ICONS[0].svg;
+  selectedEmoji = projectEmoji(currentProject);
   selectedColor = currentProject.color || ACCENT_COLORS[0];
   renderIconPresets();
   renderColorPresets();
@@ -1202,13 +1225,13 @@ editClose.addEventListener("click", () => (editPanel.hidden = true));
 
 editSave.addEventListener("click", async () => {
   currentProject.title = editTitle.value.trim() || currentProject.title;
-  if (selectedIconSvg) {
-    currentProject.icon = selectedIconSvg;
+  if (selectedEmoji) {
+    currentProject.icon = selectedEmoji;
   }
   currentProject.color = selectedColor;
   await dbPut("projects", [currentProject]);
   projectTitleEl.textContent = currentProject.title;
-  projectIconBtn.innerHTML = currentProject.icon;
+  projectIconBtn.textContent = projectEmoji(currentProject);
   const accent = currentProject.color || "var(--ink)";
   projectIconBtn.style.color = accent;
   projectTitleEl.style.color = accent;
