@@ -1730,61 +1730,10 @@ function syncModelPlaceholder() {
 
 providerSelect.addEventListener("change", syncModelPlaceholder);
 
-/* ---------- couleur de l'app ---------- */
-
-const APP_COLORS = [
-  { name: "Encre (par d\u00e9faut)", value: "" },
-  { name: "Sauge", value: "#6b7f68" },
-  { name: "Olive", value: "#8f8f63" },
-  { name: "Amande", value: "#a98a68" },
-  { name: "Argile", value: "#b0776d" },
-  { name: "Ardoise", value: "#5c6f82" },
-  { name: "Brume", value: "#7f9bb3" },
-  { name: "Bruy\u00e8re", value: "#8a7a99" },
-  { name: "Nuit", value: "#4a4e69" },
-  { name: "Grisaille", value: "#75736e" },
-  { name: "Menthe", value: "#8fb5a3" },
-  { name: "P\u00eache", value: "#cf9d82" },
-  { name: "Lilas", value: "#a295bb" },
-  { name: "Sable", value: "#c2b08e" },
-  { name: "Oc\u00e9an", value: "#6f93a8" },
-  { name: "Rose poudr\u00e9", value: "#c08f98" },
-];
-
-let appAccent = localStorage.getItem("docchat_accent") || "";
-
-function applyAccent() {
-  if (appAccent) document.documentElement.style.setProperty("--accent", appAccent);
-  else document.documentElement.style.removeProperty("--accent");
-}
-
-function renderAppColors() {
-  const host = document.getElementById("app-colors");
-  if (!host) return;
-  host.innerHTML = "";
-  for (const swatch of APP_COLORS) {
-    const option = document.createElement("button");
-    option.type = "button";
-    option.className = "color-option" + ((swatch.value || "") === appAccent ? " active" : "");
-    option.style.background = swatch.value || "var(--ink)";
-    option.title = swatch.name;
-    option.setAttribute("aria-label", `Couleur de l'app : ${swatch.name}`);
-    option.addEventListener("click", () => {
-      appAccent = swatch.value;
-      if (appAccent) localStorage.setItem("docchat_accent", appAccent);
-      else localStorage.removeItem("docchat_accent");
-      applyAccent();
-      renderAppColors();
-    });
-    host.appendChild(option);
-  }
-}
-
 function openKeyPanel() {
   providerSelect.value = provider();
   modelInput.value = localStorage.getItem("docchat_model") || providerConfig().model;
   keyInput.value = "";
-  renderAppColors();
   keyPanel.hidden = false;
   sourcesPanel.hidden = true;
   keyInput.focus();
@@ -1819,7 +1768,7 @@ keySave.addEventListener("click", () => {
 /* ---------- démarrage ---------- */
 
 (async function init() {
-  applyAccent();
+  localStorage.removeItem("docchat_accent");
   await renderProjects();
   showView("view-projects");
 })();
