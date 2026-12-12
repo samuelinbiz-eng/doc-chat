@@ -673,8 +673,6 @@ importInput.addEventListener("change", async () => {
     importInput.value = "";
   }
 });
-const appGreeting = document.getElementById("app-greeting");
-const appDate = document.getElementById("app-date");
 const settingsHomeBtn = document.getElementById("settings-home");
 const settingsChatBtn = document.getElementById("settings-chat");
 const recentSection = document.getElementById("recent-section");
@@ -1040,14 +1038,6 @@ async function renameDiscussion(discussion) {
     discussionTitleEl.textContent = discussion.title;
   }
   renderDiscussions();
-}
-
-function updateGreeting() {
-  const hour = new Date().getHours();
-  const emoji = hour >= 6 && hour < 18 ? "☀️" : "🌙";
-  const hello = hour >= 6 && hour < 18 ? "Bonjour" : "Bonsoir";
-  appGreeting.textContent = `${emoji} ${hello}`;
-  appDate.textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 }
 
 projectFilter.addEventListener("input", () => renderProjects());
@@ -1830,7 +1820,6 @@ keySave.addEventListener("click", () => {
 
 (async function init() {
   applyAccent();
-  updateGreeting();
   await renderProjects();
   showView("view-projects");
 })();
