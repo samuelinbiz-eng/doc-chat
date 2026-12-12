@@ -639,7 +639,7 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 #recent-list { max-height: none; }
 
 .projects-panel {
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.55);
   border: none;
   border-radius: 24px;
   padding: 16px 14px 12px;
@@ -773,7 +773,7 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.55);
   border: none;
   border-radius: 24px;
   padding: 12px 12px 10px;
