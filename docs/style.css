@@ -528,6 +528,9 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 #project-filter { flex: 1; min-width: 0; width: auto; }
 
+#recent-section { flex-shrink: 0; overflow: hidden; }
+#recent-list { max-height: none; }
+
 .home-main {
   flex: 1;
   overflow-y: auto;
@@ -759,8 +762,8 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .icon-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 4px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -874,11 +877,16 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   border: 2px dashed var(--fill-hover);
   border-radius: 20px;
   color: var(--ink-soft);
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  min-height: 110px;
   transition: border-color .15s ease, background .15s ease;
 }
 
 .card-add:hover { border-color: var(--ink-soft); background: var(--fill); }
-.card-add .project-icon { color: var(--ink-soft); }
+.card-add .project-icon { font-size: 28px; color: var(--ink-soft); }
 
 .projects-grid.list-mode { display: flex; flex-direction: column; }
 
