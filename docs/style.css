@@ -234,7 +234,8 @@ body {
   padding: 6px 6px 6px 20px;
 }
 
-#chat-input {
+#chat-input,
+#project-chat-input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -265,7 +266,8 @@ body {
 
 .send-btn:disabled { opacity: .4; cursor: default; }
 
-#chat-input::placeholder { color: var(--ink-soft); }
+#chat-input::placeholder,
+#project-chat-input::placeholder { color: var(--ink-soft); }
 
 /* ------- panneau sources ------- */
 
