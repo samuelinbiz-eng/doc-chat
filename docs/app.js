@@ -42,11 +42,6 @@ const MENU_ICONS = {
   eye: menuIcon('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
 };
 
-const QUICK_PROMPTS = [
-  { label: "Résumer les sources", prompt: "Résume l'ensemble de mes sources en quelques points." },
-  { label: "Extraire les points clés", prompt: "Extrais les points clés de mes sources." },
-  { label: "Générer un plan", prompt: "Génère un plan structuré à partir de mes sources." },
-];
 
 function sourceTypeIcon(name, type) {
   const ext = (name.includes(".") ? name.split(".").pop() : "").toLowerCase();
@@ -689,7 +684,6 @@ let projectSortMode = "recent";
 const heroMenuBtn = document.getElementById("hero-menu-btn");
 const discFilter = document.getElementById("disc-filter");
 const discSortBtn = document.getElementById("disc-sort-btn");
-const quickPromptsEl = document.getElementById("quick-prompts");
 const projectStatsEl = document.getElementById("project-stats");
 const colorPresets = document.getElementById("color-presets");
 const projectTitleEl = document.getElementById("project-title");
@@ -954,39 +948,6 @@ async function renderProjectStats(discussions) {
   projectStatsEl.innerHTML = chips.map((c) => `<span class="stat-chip">${escapeHtml(c)}</span>`).join("");
 }
 
-function renderQuickPrompts(visibleCount) {
-  if (!quickPromptsEl) return;
-  const query = (discFilter.value || "").trim();
-  const noFilter = discFilterMode.type === "all";
-  const show = visibleCount <= 2 && !query && noFilter;
-  quickPromptsEl.hidden = !show;
-  if (!show) return;
-  quickPromptsEl.innerHTML = "";
-  for (const qp of QUICK_PROMPTS) {
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "quick-card";
-    card.innerHTML = `<span>${escapeHtml(qp.label)}</span>`;
-    card.addEventListener("click", () => startQuickPrompt(qp.prompt));
-    quickPromptsEl.appendChild(card);
-  }
-}
-
-async function startQuickPrompt(prompt) {
-  const discussion = {
-    id: uid(),
-    projectId: currentProject.id,
-    title: prompt.length > 40 ? `${prompt.slice(0, 40)}…` : prompt,
-    history: [],
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
-  await dbPut("discussions", [discussion]);
-  await openDiscussion(discussion.id);
-  chatInput.value = prompt;
-  chatForm.dispatchEvent(new Event("submit", { cancelable: true }));
-}
-
 async function renderDiscussions() {
   const all = await dbAll("discussions");
   const query = (discFilter.value || "").trim().toLowerCase();
@@ -1005,7 +966,6 @@ async function renderDiscussions() {
   });
   discSortBtn.classList.toggle("filter-on", discFilterMode.type !== "all");
   await renderProjectStats(mine);
-  renderQuickPrompts(mine.length);
   discussionsList.innerHTML = "";
   if (!mine.length) {
     const state = document.createElement("div");
@@ -1793,6 +1753,12 @@ const APP_COLORS = [
   { name: "Bruy\u00e8re", value: "#8a7a99" },
   { name: "Nuit", value: "#4a4e69" },
   { name: "Grisaille", value: "#75736e" },
+  { name: "Menthe", value: "#8fb5a3" },
+  { name: "P\u00eache", value: "#cf9d82" },
+  { name: "Lilas", value: "#a295bb" },
+  { name: "Sable", value: "#c2b08e" },
+  { name: "Oc\u00e9an", value: "#6f93a8" },
+  { name: "Rose poudr\u00e9", value: "#c08f98" },
 ];
 
 let appAccent = localStorage.getItem("docchat_accent") || "";
