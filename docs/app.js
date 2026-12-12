@@ -1175,7 +1175,7 @@ async function exportProjectBackup(project) {
   const discussions = (await dbAll("discussions")).filter((d) => d.projectId === project.id);
   const chunks = (await dbAll("chunks")).filter((c) => c.projectId === project.id);
   downloadJson(`${(project.title || "projet").replace(/[\\/:*?"<>|]/g, "-")}.json`, {
-    type: "aboutdoc-project",
+    type: "iridium-project",
     version: 1,
     exportedAt: Date.now(),
     project: { title: project.title, icon: project.icon, color: project.color || "" },
@@ -1187,7 +1187,7 @@ async function exportProjectBackup(project) {
 async function exportDiscussionBackup(discussion) {
   const project = await dbGet("projects", discussion.projectId);
   downloadJson(`${(discussion.title || "discussion").replace(/[\\/:*?"<>|]/g, "-")}.json`, {
-    type: "aboutdoc-discussion",
+    type: "iridium-discussion",
     version: 1,
     exportedAt: Date.now(),
     discussion,
@@ -1203,7 +1203,7 @@ async function importBackup(file) {
     alert("Fichier invalide : un fichier JSON est attendu.");
     return;
   }
-  if (data && data.type === "aboutdoc-project" && Array.isArray(data.discussions)) {
+  if (data && (data.type === "iridium-project" || data.type === "aboutdoc-project") && Array.isArray(data.discussions)) {
     const newId = uid();
     const src = data.project || {};
     const project = {
@@ -1227,7 +1227,7 @@ async function importBackup(file) {
     await renderProjects();
     showView("view-projects");
     alert(`Projet « ${project.title} » importé (${data.discussions.length} discussion${data.discussions.length > 1 ? "s" : ""}).`);
-  } else if (data && data.type === "aboutdoc-discussion" && data.discussion) {
+  } else if (data && (data.type === "iridium-discussion" || data.type === "aboutdoc-discussion") && data.discussion) {
     let targetId = data.discussion.projectId;
     if (!(await dbGet("projects", targetId))) targetId = DEFAULT_PROJECT_ID;
     await dbPut("discussions", [{ ...data.discussion, id: uid(), projectId: targetId }]);
@@ -1235,7 +1235,7 @@ async function importBackup(file) {
     showView("view-projects");
     alert(`Discussion « ${data.discussion.title || "sans titre"} » importée.`);
   } else {
-    alert("Fichier non reconnu : sauvegarde AboutDoc Ai attendue (projet ou discussion).");
+    alert("Fichier non reconnu : sauvegarde Iridium attendue (projet ou discussion).");
   }
 }
 
