@@ -409,9 +409,17 @@ function headers() {
    On tente l'URL directe, puis on repasse par un relais si le navigateur bloque. */
 const PROXY_TRIES = 3;
 const PROXY_DELAY = 400;
+const PROXY_TIMEOUT = 8000;
 
 function proxyWait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function fetchWithTimeout(url, opts) {
+  if (typeof AbortSignal !== "undefined" && AbortSignal.timeout) {
+    return fetch(url, { ...opts, signal: AbortSignal.timeout(PROXY_TIMEOUT) });
+  }
+  return fetch(url, opts);
 }
 
 function apiUrl(path) {
@@ -431,7 +439,7 @@ async function fetchApi(path, opts) {
   for (let attempt = 0; attempt < PROXY_TRIES; attempt++) {
     if (attempt > 0) await proxyWait(PROXY_DELAY);
     try {
-      return await fetch(apiUrl(path), opts);
+      return await fetchWithTimeout(apiUrl(path), opts);
     } catch (error) {
       lastError = error;
     }
