@@ -7,6 +7,7 @@ const PROVIDERS = {
   mistral: { label: "Mistral", base: "https://api.mistral.ai/v1", model: "mistral-small-latest", embeddings: "mistral-embed" },
   coarena: { label: "CoArena", base: "https://coarena.ai/api/v1", model: "gpt-6-luna", embeddings: null },
   groq: { label: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", embeddings: null },
+  cantrustai: { label: "CanTrustAI", base: "https://api.cantrustai.xyz/v1", model: "z-ai/glm-5.3-flash", embeddings: null },
 };
 
 function provider() {
