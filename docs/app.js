@@ -615,8 +615,13 @@ Cite chaque information au format [source · emplacement], par exemple [rapport.
 Si la réponse ne se trouve pas dans les sources, dis-le clairement.
 Réponds en français, de façon concise.`;
 
-async function answer(question) {
-  const hits = await retrieve(question);
+async function answer(question, mentions = []) {
+  let hits = await retrieve(question);
+  if (mentions.length) {
+    hits = hits.filter((hit) =>
+      mentions.some((m) => (hit.source || "").toLowerCase().includes(m) || m.includes((hit.source || "").toLowerCase())),
+    );
+  }
   if (!hits.length) {
     const messages = [
       { role: "system", content: "Tu es Doc Chat, un assistant serviable. Réponds en français, de façon concise." + (webSearch ? " La recherche web est activée : tu peux répondre avec tes connaissances générales." : "") },
@@ -673,6 +678,41 @@ for (const btn of webToggles) {
     if (webSearch) localStorage.setItem("docchat_web", "1");
     else localStorage.removeItem("docchat_web");
     renderWebToggles();
+  });
+}
+
+/* ---------- mention d'un document (@) ---------- */
+
+async function currentProjectSources() {
+  if (!currentProject) return [];
+  const all = await dbAll("chunks");
+  const grouped = new Map();
+  for (const chunk of all) {
+    if (chunk.projectId !== currentProject.id) continue;
+    if (!grouped.has(chunk.sourceId)) {
+      grouped.set(chunk.sourceId, { name: chunk.source, type: chunk.type || "docs" });
+    }
+  }
+  return Array.from(grouped.values());
+}
+
+for (const btn of document.querySelectorAll(".mention-btn")) {
+  btn.addEventListener("click", async () => {
+    const sources = await currentProjectSources();
+    if (!sources.length) {
+      alert("Ajoutez d'abord des sources à ce projet (bouton Sources en haut).");
+      return;
+    }
+    openItemMenu(btn, sources.map((src) => ({
+      label: src.name,
+      icon: MENU_ICONS.type,
+      run: () => {
+        const input = btn.closest("form").querySelector("input[type=\"text\"]");
+        if (!input) return;
+        input.value = `${input.value}${input.value && !input.value.endsWith(" ") ? " " : ""}@${src.name} `;
+        input.focus();
+      },
+    })));
   });
 }
 
@@ -796,7 +836,7 @@ function openItemMenu(anchor, actions) {
 }
 
 document.addEventListener("click", (event) => {
-  if (!itemMenu.hidden && !itemMenu.contains(event.target) && !event.target.closest(".kebab")) {
+  if (!itemMenu.hidden && !itemMenu.contains(event.target) && !event.target.closest(".kebab") && !event.target.closest(".mention-btn")) {
     itemMenu.hidden = true;
   }
 });
@@ -1358,6 +1398,10 @@ editSave.addEventListener("click", async () => {
 async function openDiscussion(id) {
   currentDiscussion = await dbGet("discussions", id);
   if (!currentDiscussion) return;
+  const welcomeIcon = document.getElementById("welcome-icon");
+  const welcomeName = document.getElementById("welcome-project-name");
+  if (welcomeIcon && currentProject) welcomeIcon.textContent = projectEmoji(currentProject);
+  if (welcomeName && currentProject) welcomeName.textContent = currentProject.title || "Projet";
   history = currentDiscussion.history || [];
   discussionTitleEl.textContent = currentDiscussion.title;
   messagesEl.innerHTML = "";
@@ -1506,7 +1550,8 @@ chatForm.addEventListener("submit", async (event) => {
 
   try {
     if (!apiKey()) throw new Error("Configurez votre clé API : bouton Sources → Réglages IA.");
-    const data = await answer(message);
+    const mentions = Array.from(message.matchAll(/@([^\s@]+)/g)).map((m) => m[1].toLowerCase());
+    const data = await answer(message, mentions);
     typing.innerHTML = mdToHtml(data.content);
     typing.classList.remove("typing");
     addCitations(typing, data.sources);
@@ -1837,9 +1882,23 @@ const APP_BG_COLORS = [
 
 const DEFAULT_BG = "#fafaf8";
 
+function mixTowardBlack(hex, factor) {
+  const m = hex.replace("#", "");
+  const full = m.length === 3 ? m.split("").map((c) => c + c).join("") : m;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const f = 1 - factor;
+  const to2 = (v) => Math.max(0, Math.min(255, Math.round(v * f))).toString(16).padStart(2, "0");
+  return `#${to2(r)}${to2(g)}${to2(b)}`;
+}
+
 function applyBg() {
   const bg = localStorage.getItem("docchat_bg") || DEFAULT_BG;
-  document.documentElement.style.setProperty("--bg", bg);
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--bg", bg);
+  rootStyle.setProperty("--fill", mixTowardBlack(bg, 0.05));
+  rootStyle.setProperty("--fill-hover", mixTowardBlack(bg, 0.1));
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", bg);
 }
