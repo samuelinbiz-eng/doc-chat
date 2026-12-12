@@ -492,6 +492,8 @@ body {
 
 .key-panel { width: min(340px, calc(100vw - 24px)); }
 
+#edit-panel { background: var(--surface); }
+
 .key-input {
   border: none;
   outline: none;
@@ -593,7 +595,6 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 #import-project-btn svg { width: 24px; height: 24px; }
 
-#new-discussion-btn,
 .add-row .sources-add {
   font-size: 16px;
   font-weight: 600;
@@ -1008,20 +1009,6 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 /* ------- actions rapides accueil, carte +, vue liste, ouvrir récent ------- */
 
-.card-add {
-  border: 2px dashed var(--fill-hover);
-  border-radius: 20px;
-  color: var(--ink-soft);
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  gap: 10px;
-  min-height: 110px;
-  transition: border-color .15s ease, background .15s ease;
-}
-
-.card-add:hover { border-color: var(--ink-soft); background: var(--fill); }
-.card-add .project-icon { font-size: 28px; color: var(--ink-soft); }
 
 .projects-grid.list-mode { display: flex; flex-direction: column; }
 
@@ -1035,7 +1022,6 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .projects-grid.list-mode .project-card:hover { background: var(--fill); }
 .projects-grid.list-mode .card-head { flex: 1; }
-.projects-grid.list-mode .card-add { border-style: dashed; }
 
 .recent-open {
   margin-left: auto;

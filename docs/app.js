@@ -878,12 +878,6 @@ async function renderProjects() {
       ? '<p class="empty">Aucun projet ne correspond au filtre.</p>'
       : '<p class="empty">Aucun projet. Créez-en un !</p>';
   }
-  const addCard = document.createElement("button");
-  addCard.type = "button";
-  addCard.className = "project-card card-add";
-  addCard.innerHTML = '<span class="project-icon">+</span><span class="project-title">Nouveau projet</span>';
-  addCard.addEventListener("click", () => newProjectBtn.click());
-  projectsGrid.appendChild(addCard);
   if (projectFilterClear) projectFilterClear.hidden = !query;
 }
 
@@ -982,8 +976,8 @@ async function renderDiscussions() {
       action.addEventListener("click", () => { discFilterMode = { type: "all", value: null }; renderDiscussions(); });
     } else {
       text.textContent = "Aucune discussion. Lancez la première !";
-      action.textContent = "+ Nouvelle discussion";
-      action.addEventListener("click", () => newDiscussionBtn.click());
+      action.textContent = "Écrire un message";
+      action.addEventListener("click", () => projectChatInput.focus());
     }
     state.append(text, action);
     discussionsList.appendChild(state);
@@ -1071,13 +1065,13 @@ quickImportBtn.addEventListener("click", async () => {
 newProjectBtn.addEventListener("click", async () => {
   const project = {
     id: uid(),
-    title: "Nouveau projet",
+    title: "Sans titre",
     icon: EMOJIS[Math.floor(Math.random() * EMOJIS.length)],
     createdAt: Date.now(),
   };
   await dbPut("projects", [project]);
+  await renderProjects();
   await openProject(project.id);
-  openEditPanel();
 });
 
 document.getElementById("back-projects").addEventListener("click", async () => {
@@ -1085,8 +1079,13 @@ document.getElementById("back-projects").addEventListener("click", async () => {
   showView("view-projects");
 });
 
-const newDiscussionBtn = document.getElementById("new-discussion-btn");
-newDiscussionBtn.addEventListener("click", async () => {
+const projectChatForm = document.getElementById("project-chat-form");
+const projectChatInput = document.getElementById("project-chat-input");
+projectChatForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = projectChatInput.value.trim();
+  if (!message) return;
+  projectChatInput.value = "";
   const discussion = {
     id: uid(),
     projectId: currentProject.id,
@@ -1097,6 +1096,8 @@ newDiscussionBtn.addEventListener("click", async () => {
   };
   await dbPut("discussions", [discussion]);
   await openDiscussion(discussion.id);
+  chatInput.value = message;
+  chatForm.dispatchEvent(new Event("submit", { cancelable: true }));
 });
 
 document.getElementById("back-project").addEventListener("click", async () => {
