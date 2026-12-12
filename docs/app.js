@@ -7,7 +7,7 @@ const PROVIDERS = {
   mistral: { label: "Mistral", base: "https://api.mistral.ai/v1", model: "mistral-small-latest", embeddings: "mistral-embed" },
   coarena: { label: "CoArena", base: "https://coarena.ai/api/v1", model: "gpt-6-luna", embeddings: null },
   groq: { label: "Groq", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", embeddings: null },
-  cantrustai: { label: "CanTrustAI", base: "https://api.cantrustai.xyz/v1", model: "z-ai/glm-5.3-flash", embeddings: null },
+  cantrustai: { label: "CanTrustAI", base: "https://api.cantrustai.xyz/v1", model: "z-ai/glm-5.3-flash", embeddings: null, cors: true },
 };
 
 function provider() {
@@ -405,8 +405,46 @@ function headers() {
   return { "Content-Type": "application/json", Authorization: `Bearer ${apiKey()}` };
 }
 
+/* Certains fournisseurs (CanTrustAI) refusent les appels navigateur : CORS.
+   On tente l'URL directe, puis on repasse par un relais si le navigateur bloque. */
+const PROXY_TRIES = 3;
+const PROXY_DELAY = 400;
+
+function proxyWait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function apiUrl(path) {
+  const direct = providerConfig().base + path;
+  if (!providerConfig().cors) return direct;
+  return "https://api.allorigins.win/raw?url=" + encodeURIComponent(direct);
+}
+
+async function fetchApi(path, opts) {
+  const direct = providerConfig().base + path;
+  try {
+    return await fetch(direct, opts);
+  } catch (error) {
+    if (!providerConfig().cors) throw error;
+  }
+  let lastError = null;
+  for (let attempt = 0; attempt < PROXY_TRIES; attempt++) {
+    if (attempt > 0) await proxyWait(PROXY_DELAY);
+    try {
+      return await fetch(apiUrl(path), opts);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  const err = new Error(
+    "CanTrustAI bloque les appels depuis le navigateur (CORS) et le serveur relais est injoignable. Réessayez dans un instant, ou choisissez Groq / CoArena en attendant."
+  );
+  err.status = 0;
+  throw err;
+}
+
 async function embed(texts) {
-  const response = await fetch(`${providerConfig().base}/embeddings`, {
+  const response = await fetchApi("/embeddings", {
     method: "POST",
     headers: headers(),
     body: JSON.stringify({ model: providerConfig().embeddings, inputs: texts }),
@@ -424,7 +462,7 @@ async function chatCompletion(messages, onDelta) {
       if (error && (error.status === 401 || error.status === 403)) throw error;
     }
   }
-  const response = await fetch(`${providerConfig().base}/chat/completions`, {
+  const response = await fetchApi("/chat/completions", {
     method: "POST",
     headers: headers(),
     body: JSON.stringify({ model: model(), messages, temperature: 0.2 }),
@@ -435,7 +473,7 @@ async function chatCompletion(messages, onDelta) {
 }
 
 async function chatCompletionStream(messages, onDelta) {
-  const response = await fetch(`${providerConfig().base}/chat/completions`, {
+  const response = await fetchApi("/chat/completions", {
     method: "POST",
     headers: headers(),
     body: JSON.stringify({ model: model(), messages, temperature: 0.2, stream: true }),
@@ -551,8 +589,8 @@ function driveFileId(link) {
 
 async function fetchViaProxies(url, asText) {
   const proxies = [
-    (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
     (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+    (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
   ];
   let lastError = new Error("Impossible de récupérer le fichier.");
   for (const wrap of proxies) {
