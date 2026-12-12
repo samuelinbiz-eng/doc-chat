@@ -665,6 +665,19 @@ const projectFilterClear = document.getElementById("project-filter-clear");
 const projectViewBtn = document.getElementById("project-view-btn");
 const quickImportBtn = document.getElementById("quick-import-btn");
 const newProjectBtn = document.getElementById("new-project-btn");
+const importProjectBtn = document.getElementById("import-project-btn");
+const importInput = document.getElementById("import-input");
+
+importProjectBtn.addEventListener("click", () => importInput.click());
+importInput.addEventListener("change", async () => {
+  const file = importInput.files[0];
+  if (!file) return;
+  try {
+    await importBackup(file);
+  } finally {
+    importInput.value = "";
+  }
+});
 const appGreeting = document.getElementById("app-greeting");
 const appDate = document.getElementById("app-date");
 const settingsHomeBtn = document.getElementById("settings-home");
@@ -860,6 +873,7 @@ async function renderProjects() {
       { label: "Renommer", icon: MENU_ICONS.pen, run: async () => { await openProject(project.id); openEditPanel(); } },
       { label: "Gérer les sources", icon: MENU_ICONS.book, run: async () => { await openProject(project.id); openSources(); } },
       { label: "Dupliquer", icon: MENU_ICONS.copy, run: () => duplicateProject(project) },
+      { label: "Exporter", icon: MENU_ICONS.download, run: () => exportProjectBackup(project) },
       { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: () => deleteProject(project) },
     ]));
 
@@ -1045,6 +1059,7 @@ async function renderDiscussions() {
           renderDiscussions();
         } },
       { label: "Renommer", icon: MENU_ICONS.pen, run: () => renameDiscussion(discussion) },
+      { label: "Exporter", icon: MENU_ICONS.download, run: () => exportDiscussionBackup(discussion) },
       { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: async () => {
           if (!confirm(`Supprimer la discussion « ${discussion.title} » ?`)) return;
           await dbDelete("discussions", discussion.id);
@@ -1194,6 +1209,86 @@ function openEditPanel() {
   editPanel.hidden = false;
 }
 
+function downloadJson(name, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function exportProjectBackup(project) {
+  const discussions = (await dbAll("discussions")).filter((d) => d.projectId === project.id);
+  const chunks = (await dbAll("chunks")).filter((c) => c.projectId === project.id);
+  downloadJson(`${(project.title || "projet").replace(/[\\/:*?"<>|]/g, "-")}.json`, {
+    type: "aboutdoc-project",
+    version: 1,
+    exportedAt: Date.now(),
+    project: { title: project.title, icon: project.icon, color: project.color || "" },
+    discussions,
+    chunks,
+  });
+}
+
+async function exportDiscussionBackup(discussion) {
+  const project = await dbGet("projects", discussion.projectId);
+  downloadJson(`${(discussion.title || "discussion").replace(/[\\/:*?"<>|]/g, "-")}.json`, {
+    type: "aboutdoc-discussion",
+    version: 1,
+    exportedAt: Date.now(),
+    discussion,
+    projectName: project ? project.title : "",
+  });
+}
+
+async function importBackup(file) {
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch {
+    alert("Fichier invalide : un fichier JSON est attendu.");
+    return;
+  }
+  if (data && data.type === "aboutdoc-project" && Array.isArray(data.discussions)) {
+    const newId = uid();
+    const src = data.project || {};
+    const project = {
+      id: newId,
+      title: src.title || "Projet importé",
+      icon: typeof src.icon === "string" && src.icon && !src.icon.startsWith("<svg") ? src.icon : DEFAULT_EMOJI,
+      color: src.color || "",
+      createdAt: Date.now(),
+    };
+    await dbPut("projects", [project]);
+    const sourceMap = new Map();
+    let n = 0;
+    for (const chunk of data.chunks || []) {
+      if (!sourceMap.has(chunk.sourceId)) sourceMap.set(chunk.sourceId, uid());
+      const sid = sourceMap.get(chunk.sourceId);
+      await dbPut("chunks", [{ ...chunk, id: `${sid}:${n++}`, sourceId: sid, projectId: newId }]);
+    }
+    for (const discussion of data.discussions) {
+      await dbPut("discussions", [{ ...discussion, id: uid(), projectId: newId }]);
+    }
+    await renderProjects();
+    showView("view-projects");
+    alert(`Projet « ${project.title} » importé (${data.discussions.length} discussion${data.discussions.length > 1 ? "s" : ""}).`);
+  } else if (data && data.type === "aboutdoc-discussion" && data.discussion) {
+    let targetId = data.discussion.projectId;
+    if (!(await dbGet("projects", targetId))) targetId = DEFAULT_PROJECT_ID;
+    await dbPut("discussions", [{ ...data.discussion, id: uid(), projectId: targetId }]);
+    await renderProjects();
+    showView("view-projects");
+    alert(`Discussion « ${data.discussion.title || "sans titre"} » importée.`);
+  } else {
+    alert("Fichier non reconnu : sauvegarde AboutDoc Ai attendue (projet ou discussion).");
+  }
+}
+
 async function exportProject() {
   const all = await dbAll("discussions");
   const mine = all
@@ -1220,7 +1315,8 @@ async function exportProject() {
 heroMenuBtn.addEventListener("click", () => {
   openItemMenu(heroMenuBtn, [
     { label: "Modifier", icon: MENU_ICONS.sliders, run: () => openEditPanel() },
-    { label: "Exporter", icon: MENU_ICONS.download, run: () => exportProject() },
+    { label: "Exporter (Markdown)", icon: MENU_ICONS.download, run: () => exportProject() },
+    { label: "Sauvegarder (JSON)", icon: MENU_ICONS.copy, run: () => exportProjectBackup(currentProject) },
     { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: async () => {
         if (!confirm(`Supprimer le projet « ${currentProject.title} » ?`)) return;
         await deleteProject(currentProject);

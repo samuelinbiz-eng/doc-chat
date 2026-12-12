@@ -6,7 +6,7 @@
 <title>AboutDoc Ai</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -54,7 +54,14 @@
     </section>
   </main>
   <footer class="composer">
-    <button id="new-project-btn" class="capsule capsule-dark sources-add">+ Nouveau projet</button>
+    <div class="composer-row">
+      <button id="new-project-btn" class="capsule capsule-dark sources-add">+ Nouveau projet</button>
+      <button id="import-project-btn" class="capsule sources-add">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Importer un projet
+      </button>
+      <input id="import-input" type="file" hidden accept=".json,application/json">
+    </div>
   </footer>
 </div>
 
@@ -203,6 +210,6 @@
 
 <div id="item-menu" class="item-menu" hidden></div>
 
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>

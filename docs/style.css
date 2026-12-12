@@ -552,6 +552,23 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .sources-add { width: 100%; }
 
+.composer-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.composer-row .sources-add {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  gap: 6px;
+  padding-left: 10px;
+  padding-right: 10px;
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+
 /* ------- projets & discussions ------- */
 
 .icon-btn {
