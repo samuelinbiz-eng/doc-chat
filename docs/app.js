@@ -1738,7 +1738,6 @@ function openKeyPanel() {
   renderAppColors();
   keyPanel.hidden = false;
   sourcesPanel.hidden = true;
-  keyInput.focus();
 }
 
 keyBtn.addEventListener("click", openKeyPanel);
