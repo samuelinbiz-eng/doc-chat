@@ -175,7 +175,7 @@ const DEFAULT_PROJECT_ID = "default";
 function db() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open("docchat", 2);
+      const request = indexedDB.open("docchat", 3);
       request.onupgradeneeded = () => {
         const database = request.result;
         if (!database.objectStoreNames.contains("chunks")) {
@@ -193,6 +193,9 @@ function db() {
             bio: "",
             createdAt: Date.now(),
           });
+        }
+        if (!database.objectStoreNames.contains("trash")) {
+          database.createObjectStore("trash", { keyPath: "id" });
         }
         if (request.oldVersion < 2) {
           const chunks = request.transaction.objectStore("chunks");
@@ -244,6 +247,36 @@ async function dbDeleteBySource(sourceId) {
     };
     return request;
   });
+}
+
+/* ---------- corbeille (suppression récupérable 30 jours) ---------- */
+
+const TRASH_TTL_DAYS = 30;
+
+async function moveToTrash(kind, data, extra = null) {
+  await dbPut("trash", [{ id: `del-${uid()}`, kind, data, extra, deletedAt: Date.now() }]);
+}
+
+async function purgeTrash() {
+  const cutoff = Date.now() - TRASH_TTL_DAYS * 864e5;
+  for (const entry of await dbAll("trash")) {
+    if ((entry.deletedAt || 0) < cutoff) await dbDelete("trash", entry.id);
+  }
+}
+
+async function restoreFromTrash(entry) {
+  if (entry.kind === "project") {
+    await dbPut("projects", [entry.data]);
+    for (const discussion of (entry.extra && entry.extra.discussions) || []) {
+      await dbPut("discussions", [discussion]);
+    }
+    for (const chunk of (entry.extra && entry.extra.chunks) || []) {
+      await dbPut("chunks", [chunk]);
+    }
+  } else if (entry.kind === "discussion") {
+    await dbPut("discussions", [entry.data]);
+  }
+  await dbDelete("trash", entry.id);
 }
 
 /* ---------- parsing des documents ---------- */
@@ -382,7 +415,14 @@ async function embed(texts) {
   return data.data.map((item) => item.embedding);
 }
 
-async function chatCompletion(messages) {
+async function chatCompletion(messages, onDelta) {
+  if (typeof onDelta === "function") {
+    try {
+      return await chatCompletionStream(messages, onDelta);
+    } catch (error) {
+      if (error && (error.status === 401 || error.status === 403)) throw error;
+    }
+  }
   const response = await fetch(`${providerConfig().base}/chat/completions`, {
     method: "POST",
     headers: headers(),
@@ -393,6 +433,43 @@ async function chatCompletion(messages) {
   return data.choices[0].message.content;
 }
 
+async function chatCompletionStream(messages, onDelta) {
+  const response = await fetch(`${providerConfig().base}/chat/completions`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ model: model(), messages, temperature: 0.2, stream: true }),
+  });
+  if (!response.ok) throw await apiError(response);
+  if (!response.body || typeof response.body.getReader !== "function") throw new Error("stream non disponible");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let full = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      const payload = line.trim();
+      if (!payload.startsWith("data:")) continue;
+      const data = payload.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      try {
+        const parsed = JSON.parse(data);
+        const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta && parsed.choices[0].delta.content;
+        if (delta) {
+          full += delta;
+          onDelta(full);
+        }
+      } catch {}
+    }
+  }
+  if (!full) throw new Error("réponse vide");
+  return full;
+}
+
 async function apiError(response) {
   let detail = `Erreur ${response.status}`;
   try {
@@ -400,7 +477,9 @@ async function apiError(response) {
     if (data.message) detail = data.message;
   } catch {}
   if (response.status === 401) detail = "Clé API invalide. Vérifiez vos réglages dans Sources → Réglages IA.";
-  return new Error(detail);
+  const error = new Error(detail);
+  error.status = response.status;
+  return error;
 }
 
 /* ---------- indexation (sources du projet courant) ---------- */
@@ -615,7 +694,7 @@ Cite chaque information au format [source · emplacement], par exemple [rapport.
 Si la réponse ne se trouve pas dans les sources, dis-le clairement.
 Réponds en français, de façon concise.`;
 
-async function answer(question, mentions = []) {
+async function answer(question, mentions = [], onDelta) {
   let hits = await retrieve(question);
   if (mentions.length) {
     hits = hits.filter((hit) =>
@@ -628,7 +707,7 @@ async function answer(question, mentions = []) {
       ...history.slice(-8),
       { role: "user", content: question },
     ];
-    return { content: await chatCompletion(messages), sources: [] };
+    return { content: await chatCompletion(messages, onDelta), sources: [] };
   }
   const context = hits.map((hit) => `[${hit.source} · ${hit.location}]\n${hit.text}`).join("\n\n---\n\n");
   const messages = [
@@ -636,14 +715,14 @@ async function answer(question, mentions = []) {
     ...history.slice(-8),
     { role: "user", content: `Sources :\n\n${context}\n\n---\n\nQuestion : ${question}` },
   ];
-  const content = await chatCompletion(messages);
+  const content = await chatCompletion(messages, onDelta);
   const used = [];
   const seen = new Set();
   for (const hit of hits) {
     const key = `${hit.source}|${hit.location}`;
     if (!seen.has(key)) {
       seen.add(key);
-      used.push({ source: hit.source, location: hit.location });
+      used.push({ source: hit.source, location: hit.location, sourceId: hit.sourceId });
     }
   }
   return { content, sources: used };
@@ -713,6 +792,42 @@ for (const btn of document.querySelectorAll(".mention-btn")) {
         input.focus();
       },
     })));
+  });
+}
+
+/* ---------- dictée vocale (micro) ---------- */
+
+const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+for (const btn of document.querySelectorAll(".mic-btn")) {
+  if (!SpeechRecognitionCtor) {
+    btn.hidden = true;
+    continue;
+  }
+  let recognition = null;
+  btn.addEventListener("click", () => {
+    const input = btn.closest("form").querySelector('input[type="text"]');
+    if (recognition) {
+      recognition.stop();
+      return;
+    }
+    recognition = new SpeechRecognitionCtor();
+    recognition.lang = "fr-FR";
+    recognition.interimResults = true;
+    const base = input.value && !input.value.endsWith(" ") ? `${input.value} ` : input.value || "";
+    btn.classList.add("active");
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (const result of event.results) transcript += result[0].transcript;
+      input.value = `${base}${transcript}`;
+    };
+    const stop = () => {
+      btn.classList.remove("active");
+      recognition = null;
+    };
+    recognition.onend = stop;
+    recognition.onerror = stop;
+    recognition.start();
   });
 }
 
@@ -903,6 +1018,7 @@ async function renderProjects() {
   renderRecent(discussions, projects);
   const listMode = (localStorage.getItem("docchat_view") || "grid") === "list";
   projectsGrid.classList.toggle("list-mode", listMode);
+  projectsGrid.classList.toggle("selecting", projectSelectMode);
   if (projectViewBtn) projectViewBtn.innerHTML = listMode ? VIEW_ICON_GRID : VIEW_ICON_LIST;
   for (const project of visible) {
     const count = sourceCounts.get(project.id) || 0;
@@ -934,7 +1050,16 @@ async function renderProjects() {
     ]));
 
     card.append(icon, head, meta);
-    card.addEventListener("click", () => openProject(project.id));
+    card.addEventListener("click", () => {
+      if (projectSelectMode) {
+        card.classList.toggle("selected");
+        if (projectSelection.has(project.id)) projectSelection.delete(project.id);
+        else projectSelection.add(project.id);
+        updateSelectBar(projectSelectBar, projectSelection.size);
+        return;
+      }
+      openProject(project.id);
+    });
     projectsGrid.appendChild(card);
   }
   if (!visible.length) {
@@ -972,6 +1097,10 @@ async function openProject(id) {
   projectTitleEl.style.color = accent;
   discFilter.value = "";
   discFilterMode = { type: "all", value: null };
+  discSelectMode = false;
+  discSelection.clear();
+  if (discSelectBar) discSelectBar.hidden = true;
+  if (discSelectBtn) discSelectBtn.classList.remove("filter-on");
   await renderDiscussions();
   updateSourcesCount();
   showView("view-project");
@@ -1023,6 +1152,7 @@ async function renderDiscussions() {
   discSortBtn.classList.toggle("filter-on", discFilterMode.type !== "all");
   await renderProjectStats(mine);
   discussionsList.innerHTML = "";
+  discussionsList.classList.toggle("selecting", discSelectMode);
   if (!mine.length) {
     const state = document.createElement("div");
     state.className = "empty-state";
@@ -1086,12 +1216,22 @@ async function renderDiscussions() {
       { label: "Renommer", icon: MENU_ICONS.pen, run: () => renameDiscussion(discussion) },
       { label: "Exporter", icon: MENU_ICONS.download, run: () => exportDiscussionBackup(discussion) },
       { label: "Supprimer", icon: MENU_ICONS.trash, danger: true, run: async () => {
-          if (!confirm(`Supprimer la discussion « ${discussion.title} » ?`)) return;
+          if (!confirm(`Supprimer la discussion « ${discussion.title} » ? (récupérable 30 jours dans la corbeille)`)) return;
+          await moveToTrash("discussion", discussion);
           await dbDelete("discussions", discussion.id);
           renderDiscussions();
         } },
     ]));
-    item.addEventListener("click", () => openDiscussion(discussion.id));
+    item.addEventListener("click", () => {
+      if (discSelectMode) {
+        item.classList.toggle("selected");
+        if (discSelection.has(discussion.id)) discSelection.delete(discussion.id);
+        else discSelection.add(discussion.id);
+        updateSelectBar(discSelectBar, discSelection.size);
+        return;
+      }
+      openDiscussion(discussion.id);
+    });
     discussionsList.appendChild(item);
   }
 }
@@ -1178,14 +1318,19 @@ document.getElementById("back-project").addEventListener("click", async () => {
   showView("view-project");
 });
 
-async function deleteProject(project) {
-  if (!confirm(`Supprimer le projet « ${project.title} » et toutes ses discussions et sources ?`)) return;
+async function trashProject(project) {
   const chunks = (await dbAll("chunks")).filter((c) => c.projectId === project.id);
-  for (const chunk of chunks) await dbDelete("chunks", chunk.id);
   const discussions = (await dbAll("discussions")).filter((d) => d.projectId === project.id);
+  await moveToTrash("project", project, { discussions, chunks });
+  for (const chunk of chunks) await dbDelete("chunks", chunk.id);
   for (const d of discussions) await dbDelete("discussions", d.id);
   await dbDelete("projects", project.id);
   if (currentProject && currentProject.id === project.id) currentProject = null;
+}
+
+async function deleteProject(project) {
+  if (!confirm(`Supprimer le projet « ${project.title} » et toutes ses discussions et sources ? (récupérable 30 jours dans la corbeille)`)) return;
+  await trashProject(project);
   await renderProjects();
 }
 
@@ -1528,12 +1673,114 @@ function addCitations(bubble, sources) {
   const wrap = document.createElement("div");
   wrap.className = "citations";
   for (const s of sources) {
-    const chip = document.createElement("span");
-    chip.className = "chip";
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip chip-citation";
     chip.textContent = `${s.source} · ${s.location}`;
+    chip.title = "Voir la source";
+    chip.addEventListener("click", async () => {
+      if (!s.sourceId) return;
+      openSources();
+      await openSourcePreview(s.sourceId, s.source);
+    });
     wrap.appendChild(chip);
   }
   bubble.appendChild(wrap);
+}
+
+/* ---------- copier / régénérer + streaming de la réponse ---------- */
+
+const streamSchedule = typeof requestAnimationFrame === "function"
+  ? (fn) => requestAnimationFrame(fn)
+  : (fn) => setTimeout(fn, 30);
+const streamCancel = typeof cancelAnimationFrame === "function"
+  ? (id) => cancelAnimationFrame(id)
+  : (id) => clearTimeout(id);
+
+function streamInto(bubble) {
+  let latest = "";
+  return (text) => {
+    latest = text;
+    if (!bubble._streamFrame) {
+      bubble._streamFrame = streamSchedule(() => {
+        bubble._streamFrame = 0;
+        bubble.classList.remove("typing");
+        bubble.textContent = latest;
+        chatEl.scrollTop = chatEl.scrollHeight;
+      });
+    }
+  };
+}
+
+function endStream(bubble) {
+  if (bubble._streamFrame) {
+    streamCancel(bubble._streamFrame);
+    bubble._streamFrame = 0;
+  }
+}
+
+function addMessageActions(bubble, question, mentions = []) {
+  const row = document.createElement("div");
+  row.className = "msg-actions";
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "msg-action";
+  copyBtn.innerHTML = `${MENU_ICONS.copy}<span>Copier</span>`;
+  copyBtn.addEventListener("click", async () => {
+    const text = bubble._rawContent || bubble.textContent || "";
+    const label = copyBtn.querySelector("span");
+    try {
+      await navigator.clipboard.writeText(text);
+      label.textContent = "Copié !";
+    } catch {
+      label.textContent = "Copié !";
+    }
+    setTimeout(() => (label.textContent = "Copier"), 1500);
+  });
+  row.appendChild(copyBtn);
+  if (question) {
+    const regenBtn = document.createElement("button");
+    regenBtn.type = "button";
+    regenBtn.className = "msg-action";
+    regenBtn.innerHTML = `${MENU_ICONS.sparkles}<span>Régénérer</span>`;
+    regenBtn.addEventListener("click", () => regenerateAnswer(bubble, question, mentions, regenBtn));
+    row.appendChild(regenBtn);
+  }
+  bubble.appendChild(row);
+}
+
+async function regenerateAnswer(bubble, question, mentions, regenBtn) {
+  if (bubble._regenerating) return;
+  bubble._regenerating = true;
+  if (regenBtn) regenBtn.disabled = true;
+  bubble.innerHTML = "";
+  bubble.textContent = "Réflexion…";
+  bubble.classList.add("typing");
+  try {
+    endStream(bubble);
+    const data = await answer(question, mentions, streamInto(bubble));
+    endStream(bubble);
+    bubble.classList.remove("typing");
+    bubble.innerHTML = mdToHtml(data.content);
+    bubble._rawContent = data.content;
+    addCitations(bubble, data.sources);
+    addSuggestions(bubble);
+    addMessageActions(bubble, question, mentions);
+    if (history.length && history[history.length - 1] && history[history.length - 1].role === "assistant") {
+      history[history.length - 1] = { role: "assistant", content: data.content };
+    }
+    if (currentDiscussion) {
+      currentDiscussion.history = history;
+      currentDiscussion.updatedAt = Date.now();
+      await dbPut("discussions", [currentDiscussion]);
+    }
+  } catch (error) {
+    bubble.classList.remove("typing");
+    bubble.innerHTML = mdToHtml(`Erreur : ${error.message}`);
+  } finally {
+    bubble._regenerating = false;
+    if (regenBtn) regenBtn.disabled = false;
+  }
 }
 
 chatForm.addEventListener("submit", async (event) => {
@@ -1551,11 +1798,14 @@ chatForm.addEventListener("submit", async (event) => {
   try {
     if (!apiKey()) throw new Error("Configurez votre clé API : bouton Sources → Réglages IA.");
     const mentions = Array.from(message.matchAll(/@([^\s@]+)/g)).map((m) => m[1].toLowerCase());
-    const data = await answer(message, mentions);
-    typing.innerHTML = mdToHtml(data.content);
+    const data = await answer(message, mentions, streamInto(typing));
+    endStream(typing);
     typing.classList.remove("typing");
+    typing.innerHTML = mdToHtml(data.content);
+    typing._rawContent = data.content;
     addCitations(typing, data.sources);
     addSuggestions(typing);
+    addMessageActions(typing, message, mentions);
     history.push({ role: "user", content: message });
     history.push({ role: "assistant", content: data.content });
     if (data.sources && data.sources.length) {
@@ -1926,9 +2176,236 @@ function renderAppColors() {
 
 /* ---------- démarrage ---------- */
 
+/* ---------- multi-sélection (projets et discussions) ---------- */
+
+const projectSelectBtn = document.getElementById("project-select-btn");
+const discSelectBtn = document.getElementById("disc-select-btn");
+const projectSelectBar = document.getElementById("project-select-bar");
+const discSelectBar = document.getElementById("disc-select-bar");
+let projectSelectMode = false;
+let discSelectMode = false;
+const projectSelection = new Set();
+const discSelection = new Set();
+
+function updateSelectBar(bar, count) {
+  if (!bar) return;
+  const label = bar.querySelector(".select-count");
+  if (label) label.textContent = count ? `${count} sélectionné${count > 1 ? "s" : ""}` : "Sélectionnez des éléments";
+  bar.querySelectorAll(".select-action").forEach((btn) => (btn.disabled = !count));
+}
+
+projectSelectBtn.addEventListener("click", () => {
+  projectSelectMode = !projectSelectMode;
+  projectSelection.clear();
+  projectSelectBtn.classList.toggle("filter-on", projectSelectMode);
+  projectSelectBar.hidden = !projectSelectMode;
+  updateSelectBar(projectSelectBar, 0);
+  renderProjects();
+});
+
+discSelectBtn.addEventListener("click", () => {
+  discSelectMode = !discSelectMode;
+  discSelection.clear();
+  discSelectBtn.classList.toggle("filter-on", discSelectMode);
+  discSelectBar.hidden = !discSelectMode;
+  updateSelectBar(discSelectBar, 0);
+  renderDiscussions();
+});
+
+projectSelectBar.addEventListener("click", async (event) => {
+  const action = event.target.closest("button");
+  if (!action) return;
+  if (action.classList.contains("select-cancel")) {
+    projectSelectMode = false;
+    projectSelection.clear();
+    projectSelectBar.hidden = true;
+    projectSelectBtn.classList.remove("filter-on");
+    renderProjects();
+    return;
+  }
+  if (!projectSelection.size) return;
+  const selected = (await dbAll("projects")).filter((pr) => projectSelection.has(pr.id));
+  if (action.dataset.action === "export") {
+    for (const project of selected) await exportProjectBackup(project);
+  } else if (action.dataset.action === "delete") {
+    if (!confirm(`Supprimer ${selected.length} projet${selected.length > 1 ? "s" : ""} ? (récupérable 30 jours dans la corbeille)`)) return;
+    for (const project of selected) await trashProject(project);
+    projectSelection.clear();
+    projectSelectMode = false;
+    projectSelectBar.hidden = true;
+    projectSelectBtn.classList.remove("filter-on");
+  }
+  await renderProjects();
+});
+
+discSelectBar.addEventListener("click", async (event) => {
+  const action = event.target.closest("button");
+  if (!action) return;
+  if (action.classList.contains("select-cancel")) {
+    discSelectMode = false;
+    discSelection.clear();
+    discSelectBar.hidden = true;
+    discSelectBtn.classList.remove("filter-on");
+    renderDiscussions();
+    return;
+  }
+  if (!discSelection.size) return;
+  const selected = (await dbAll("discussions")).filter((d) => discSelection.has(d.id));
+  if (action.dataset.action === "pin") {
+    const anyUnpinned = selected.some((d) => !d.pinned);
+    for (const d of selected) await dbPut("discussions", [{ ...d, pinned: anyUnpinned }]);
+  } else if (action.dataset.action === "export") {
+    for (const d of selected) await exportDiscussionBackup(d);
+  } else if (action.dataset.action === "delete") {
+    if (!confirm(`Supprimer ${selected.length} discussion${selected.length > 1 ? "s" : ""} ? (récupérable 30 jours dans la corbeille)`)) return;
+    for (const d of selected) {
+      await moveToTrash("discussion", d);
+      await dbDelete("discussions", d.id);
+    }
+    discSelection.clear();
+    discSelectMode = false;
+    discSelectBar.hidden = true;
+    discSelectBtn.classList.remove("filter-on");
+  }
+  await renderDiscussions();
+});
+
+/* ---------- corbeille (interface) ---------- */
+
+const keyMain = document.getElementById("key-main");
+const trashBtn = document.getElementById("trash-btn");
+const trashView = document.getElementById("trash-view");
+const trashList = document.getElementById("trash-list");
+
+trashBtn.addEventListener("click", async () => {
+  keyMain.hidden = true;
+  trashView.hidden = false;
+  await renderTrash();
+});
+
+document.getElementById("trash-back").addEventListener("click", () => {
+  trashView.hidden = true;
+  keyMain.hidden = false;
+});
+
+async function renderTrash() {
+  await purgeTrash();
+  const entries = (await dbAll("trash")).sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
+  trashList.innerHTML = "";
+  if (!entries.length) {
+    trashList.innerHTML = '<p class="empty">La corbeille est vide.</p>';
+    return;
+  }
+  for (const entry of entries) {
+    const row = document.createElement("div");
+    row.className = "trash-item";
+    const name = document.createElement("span");
+    name.className = "source-name";
+    name.textContent = entry.kind === "project" ? `📁 ${entry.data.title || "Projet"}` : `💬 ${entry.data.title || "Discussion"}`;
+    const date = document.createElement("span");
+    date.className = "source-meta";
+    const days = Math.max(0, Math.ceil(TRASH_TTL_DAYS - (Date.now() - (entry.deletedAt || 0)) / 864e5));
+    date.textContent = `plus ${days} jour${days > 1 ? "s" : ""}`;
+    const restore = document.createElement("button");
+    restore.type = "button";
+    restore.className = "capsule";
+    restore.textContent = "Restaurer";
+    restore.addEventListener("click", async () => {
+      await restoreFromTrash(entry);
+      await renderTrash();
+      await renderProjects();
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "capsule danger";
+    remove.textContent = "Supprimer";
+    remove.addEventListener("click", async () => {
+      await dbDelete("trash", entry.id);
+      await renderTrash();
+    });
+    row.append(name, date, restore, remove);
+    trashList.appendChild(row);
+  }
+}
+
+/* ---------- recherche globale ---------- */
+
+const searchPanel = document.getElementById("search-panel");
+const searchInput = document.getElementById("search-input");
+const searchResults = document.getElementById("search-results");
+
+document.getElementById("global-search-btn").addEventListener("click", () => {
+  searchPanel.hidden = false;
+  renderGlobalSearch();
+});
+document.getElementById("search-close").addEventListener("click", () => (searchPanel.hidden = true));
+
+let globalSearchTimer = null;
+searchInput.addEventListener("input", () => {
+  clearTimeout(globalSearchTimer);
+  globalSearchTimer = setTimeout(renderGlobalSearch, 200);
+});
+
+async function renderGlobalSearch() {
+  const query = (searchInput.value || "").trim().toLowerCase();
+  searchResults.innerHTML = "";
+  if (!query) {
+    searchResults.innerHTML = '<p class="empty">Tapez pour chercher dans les projets, discussions et documents.</p>';
+    return;
+  }
+  const [projects, discussions, chunks] = await Promise.all([dbAll("projects"), dbAll("discussions"), dbAll("chunks")]);
+  const groups = [
+    {
+      title: "Projets",
+      items: projects
+        .filter((pr) => (pr.title || "").toLowerCase().includes(query))
+        .slice(0, 8)
+        .map((pr) => ({ icon: projectEmoji(pr), label: pr.title, run: () => openProject(pr.id) })),
+    },
+    {
+      title: "Discussions",
+      items: discussions
+        .filter((d) => (d.title || "").toLowerCase().includes(query) || (d.history || []).some((m) => (m.content || "").toLowerCase().includes(query)))
+        .slice(0, 8)
+        .map((d) => ({ icon: "💬", label: d.title, sub: `${(d.history || []).length} message${(d.history || []).length > 1 ? "s" : ""}`, run: async () => { await openProject(d.projectId); await openDiscussion(d.id); } })),
+    },
+    {
+      title: "Dans les documents",
+      items: chunks
+        .filter((c) => (c.text || "").toLowerCase().includes(query))
+        .slice(0, 8)
+        .map((c) => ({ icon: "📄", label: c.source, sub: c.location, run: async () => { await openProject(c.projectId); openSources(); await openSourcePreview(c.sourceId, c.source); } })),
+    },
+  ];
+  let found = 0;
+  for (const group of groups) {
+    if (!group.items.length) continue;
+    found += group.items.length;
+    const head = document.createElement("p");
+    head.className = "search-group-title";
+    head.textContent = group.title;
+    searchResults.appendChild(head);
+    for (const item of group.items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-result";
+      btn.innerHTML = `<span class="search-icon">${item.icon}</span><span class="search-label">${escapeHtml(item.label || "")}${item.sub ? `<small>${escapeHtml(item.sub)}</small>` : ""}</span>`;
+      btn.addEventListener("click", async () => {
+        searchPanel.hidden = true;
+        await item.run();
+      });
+      searchResults.appendChild(btn);
+    }
+  }
+  if (!found) {
+    searchResults.innerHTML = `<p class="empty">Aucun résultat pour « ${escapeHtml(query)} ».</p>`;
+  }
+}
+
 (async function init() {
   localStorage.removeItem("docchat_accent");
   applyBg();
+  purgeTrash().catch(() => {});
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
