@@ -265,6 +265,63 @@ body {
 
 .send-btn:disabled { opacity: .4; cursor: default; }
 
+/* bascule recherche web dans la capsule de saisie */
+.web-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+
+.web-toggle.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* suggestions sous la réponse */
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.suggestion-chip {
+  padding: 9px 15px;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--ink);
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.suggestion-chip:disabled { opacity: .45; cursor: default; }
+
+/* écrans de bienvenue (accueil vide + page projet vide) */
+.welcome-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 26px 10px;
+  color: var(--ink-soft);
+  grid-column: 1 / -1;
+}
+
+.welcome-box .welcome-logo { height: 46px; margin: 0 auto 4px; }
+.welcome-box p { font-size: 15px; line-height: 1.6; }
+
 #chat-input::placeholder,
 #project-chat-input::placeholder { color: var(--ink-soft); }
 

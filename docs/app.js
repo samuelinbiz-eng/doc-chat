@@ -619,7 +619,7 @@ async function answer(question) {
   const hits = await retrieve(question);
   if (!hits.length) {
     const messages = [
-      { role: "system", content: "Tu es Doc Chat, un assistant serviable. Réponds en français, de façon concise." },
+      { role: "system", content: "Tu es Doc Chat, un assistant serviable. Réponds en français, de façon concise." + (webSearch ? " La recherche web est activée : tu peux répondre avec tes connaissances générales." : "") },
       ...history.slice(-8),
       { role: "user", content: question },
     ];
@@ -627,7 +627,7 @@ async function answer(question) {
   }
   const context = hits.map((hit) => `[${hit.source} · ${hit.location}]\n${hit.text}`).join("\n\n---\n\n");
   const messages = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: SYSTEM_PROMPT + (webSearch ? "\nLa recherche web est activée : tu peux compléter les sources avec tes connaissances générales, en le signalant." : "") },
     ...history.slice(-8),
     { role: "user", content: `Sources :\n\n${context}\n\n---\n\nQuestion : ${question}` },
   ];
@@ -653,6 +653,30 @@ const chatForm = document.getElementById("chat-form");
 const chatInput = document.getElementById("chat-input");
 const sendBtn = document.getElementById("send-btn");
 const discussionTitleEl = document.getElementById("discussion-title");
+
+/* ---------- bascule recherche web ---------- */
+
+let webSearch = localStorage.getItem("docchat_web") === "1";
+const webToggles = document.querySelectorAll(".web-toggle");
+
+function renderWebToggles() {
+  for (const btn of webToggles) {
+    btn.classList.toggle("active", webSearch);
+    btn.setAttribute("aria-pressed", String(webSearch));
+    btn.title = webSearch ? "IA : documents + web" : "IA : documents uniquement";
+  }
+}
+
+for (const btn of webToggles) {
+  btn.addEventListener("click", () => {
+    webSearch = !webSearch;
+    if (webSearch) localStorage.setItem("docchat_web", "1");
+    else localStorage.removeItem("docchat_web");
+    renderWebToggles();
+  });
+}
+
+renderWebToggles();
 
 const projectsGrid = document.getElementById("projects-grid");
 const projectFilter = document.getElementById("project-filter");
@@ -876,7 +900,7 @@ async function renderProjects() {
   if (!visible.length) {
     projectsGrid.innerHTML = query
       ? '<p class="empty">Aucun projet ne correspond au filtre.</p>'
-      : '<p class="empty">Aucun projet. Créez-en un !</p>';
+      : '<div class="welcome-box"><img class="welcome-logo" src="logo-wide.png?v=2" alt="Iridium"><p>Bienvenue dans Iridium !<br>Créez votre premier projet avec le bouton en bas, puis ajoutez des documents pour discuter avec l\'IA.</p></div>';
   }
   if (projectFilterClear) projectFilterClear.hidden = !query;
 }
@@ -975,7 +999,16 @@ async function renderDiscussions() {
       action.textContent = "Retirer le filtre";
       action.addEventListener("click", () => { discFilterMode = { type: "all", value: null }; renderDiscussions(); });
     } else {
-      text.textContent = "Aucune discussion. Lancez la première !";
+      text.textContent = "Aucune discussion pour le moment.";
+      state.classList.add("welcome-box");
+      const logo = document.createElement("img");
+      logo.className = "welcome-logo";
+      logo.src = "logo-wide.png?v=2";
+      logo.alt = "Iridium";
+      text.insertAdjacentElement("beforebegin", logo);
+      const hint = document.createElement("p");
+      hint.textContent = "Posez votre première question sur vos documents !";
+      text.replaceWith(hint);
       action.textContent = "Écrire un message";
       action.addEventListener("click", () => projectChatInput.focus());
     }
@@ -1328,7 +1361,6 @@ async function openDiscussion(id) {
   history = currentDiscussion.history || [];
   discussionTitleEl.textContent = currentDiscussion.title;
   messagesEl.innerHTML = "";
-  welcomeEl.hidden = history.length > 0;
   for (const message of history) {
     addBubble(message.role, message.content, false);
   }
@@ -1417,7 +1449,6 @@ function mdToHtml(text) {
 }
 
 function addBubble(role, content, scroll = true) {
-  welcomeEl.hidden = true;
   const bubble = document.createElement("div");
   bubble.className = role === "user" ? "bubble user" : "bot-message";
   if (role === "user") bubble.textContent = content;
@@ -1425,6 +1456,27 @@ function addBubble(role, content, scroll = true) {
   messagesEl.appendChild(bubble);
   if (scroll) chatEl.scrollTop = chatEl.scrollHeight;
   return bubble;
+}
+
+const FOLLOWUP_SUGGESTIONS = ["Résume cette réponse", "Donne-moi des exemples concrets", "Explique plus simplement"];
+
+function addSuggestions(bubble) {
+  const wrap = document.createElement("div");
+  wrap.className = "suggestions";
+  for (const label of FOLLOWUP_SUGGESTIONS) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "suggestion-chip";
+    chip.textContent = label;
+    chip.addEventListener("click", () => {
+      if (chip.disabled) return;
+      wrap.querySelectorAll(".suggestion-chip").forEach((c) => (c.disabled = true));
+      chatInput.value = label;
+      chatForm.dispatchEvent(new Event("submit", { cancelable: true }));
+    });
+    wrap.appendChild(chip);
+  }
+  bubble.appendChild(wrap);
 }
 
 function addCitations(bubble, sources) {
@@ -1458,6 +1510,7 @@ chatForm.addEventListener("submit", async (event) => {
     typing.innerHTML = mdToHtml(data.content);
     typing.classList.remove("typing");
     addCitations(typing, data.sources);
+    addSuggestions(typing);
     history.push({ role: "user", content: message });
     history.push({ role: "assistant", content: data.content });
     if (data.sources && data.sources.length) {
