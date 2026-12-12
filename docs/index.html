@@ -6,7 +6,7 @@
 <title>AboutDoc Ai</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="style.css?v=32">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -56,9 +56,8 @@
   <footer class="composer">
     <div class="composer-row">
       <button id="new-project-btn" class="capsule capsule-dark sources-add">+ Nouveau projet</button>
-      <button id="import-project-btn" class="capsule sources-add">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        Importer un projet
+      <button id="import-project-btn" class="capsule sources-add" aria-label="Importer un projet" title="Importer un projet">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       </button>
       <input id="import-input" type="file" hidden accept=".json,application/json">
     </div>
@@ -192,6 +191,8 @@
   <input id="key-input" type="password" placeholder="Collez votre clé API…" class="key-input">
   <label class="field-label" for="model-input">Modèle</label>
   <input id="model-input" type="text" placeholder="gpt-6-luna" class="key-input">
+  <p class="field-label">Couleur de l'app</p>
+  <div id="app-colors" class="color-grid app-colors"></div>
   <button id="key-save" class="capsule capsule-dark sources-add">Enregistrer</button>
 </aside>
 
@@ -212,6 +213,6 @@
 
 <div id="item-menu" class="item-menu" hidden></div>
 
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
