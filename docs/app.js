@@ -1735,6 +1735,7 @@ function openKeyPanel() {
   providerSelect.value = provider();
   modelInput.value = localStorage.getItem("docchat_model") || providerConfig().model;
   keyInput.value = "";
+  renderAppColors();
   keyPanel.hidden = false;
   sourcesPanel.hidden = true;
   keyInput.focus();
@@ -1766,10 +1767,87 @@ keySave.addEventListener("click", () => {
   refreshSources();
 });
 
+/* ---------- couleur de fond de l'app (teintes douces) ---------- */
+
+const APP_BG_COLORS = [
+  { name: "Beige clair (par d\u00e9faut)", value: "#fafaf8" },
+  { name: "Blanc pur", value: "#ffffff" },
+  { name: "Cr\u00e8me", value: "#f8f3e9" },
+  { name: "Sable", value: "#f4edde" },
+  { name: "Lin", value: "#f5f0e6" },
+  { name: "Rose poudr\u00e9", value: "#f8edeb" },
+  { name: "P\u00eache clair", value: "#f8efe4" },
+  { name: "Menthe p\u00e2le", value: "#eaf2ee" },
+  { name: "Ciel p\u00e2le", value: "#eaf1f5" },
+  { name: "Lilas p\u00e2le", value: "#f1eef7" },
+  { name: "Gris perle", value: "#f2f2f0" },
+];
+
+const DEFAULT_BG = "#fafaf8";
+
+function applyBg() {
+  const bg = localStorage.getItem("docchat_bg") || DEFAULT_BG;
+  document.documentElement.style.setProperty("--bg", bg);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", bg);
+}
+
+function renderAppColors() {
+  const host = document.getElementById("app-colors");
+  if (!host) return;
+  const current = localStorage.getItem("docchat_bg") || DEFAULT_BG;
+  host.innerHTML = "";
+  for (const swatch of APP_BG_COLORS) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "color-option" + (swatch.value === current ? " active" : "");
+    option.style.background = swatch.value;
+    option.title = swatch.name;
+    option.setAttribute("aria-label", `Couleur de l'app : ${swatch.name}`);
+    option.addEventListener("click", () => {
+      localStorage.setItem("docchat_bg", swatch.value);
+      applyBg();
+      renderAppColors();
+    });
+    host.appendChild(option);
+  }
+}
+
 /* ---------- démarrage ---------- */
 
 (async function init() {
   localStorage.removeItem("docchat_accent");
+  applyBg();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
   await renderProjects();
   showView("view-projects");
 })();
+
+/* ---------- installation en application de bureau (PWA) ---------- */
+
+let installPromptEvent = null;
+const installBtn = document.getElementById("install-btn");
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPromptEvent = event;
+  if (installBtn) installBtn.hidden = false;
+});
+
+if (installBtn) {
+  installBtn.addEventListener("click", async () => {
+    if (!installPromptEvent) return;
+    installBtn.hidden = true;
+    installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice;
+    if (choice && choice.outcome !== "accepted") installBtn.hidden = false;
+    installPromptEvent = null;
+  });
+}
+
+window.addEventListener("appinstalled", () => {
+  installPromptEvent = null;
+  if (installBtn) installBtn.hidden = true;
+});

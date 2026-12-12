@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Iridium</title>
 <link rel="icon" type="image/png" href="favicon.png?v=2">
+  <meta name="theme-color" content="#fafaf8">
+  <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="style.css?v=43">
+<link rel="stylesheet" href="style.css?v=45">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -197,6 +199,9 @@
   <input id="key-input" type="password" placeholder="Collez votre clé API…" class="key-input">
   <label class="field-label" for="model-input">Modèle</label>
   <input id="model-input" type="text" placeholder="gpt-6-luna" class="key-input">
+  <p class="field-label">Couleur de l'app</p>
+  <div id="app-colors" class="color-grid app-colors"></div>
+  <button id="install-btn" class="capsule capsule-dark sources-add" hidden>Installer l'application</button>
   <button id="key-save" class="capsule capsule-dark sources-add">Enregistrer</button>
 </aside>
 
@@ -217,6 +222,6 @@
 
 <div id="item-menu" class="item-menu" hidden></div>
 
-<script src="app.js?v=43"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>
