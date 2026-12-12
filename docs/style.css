@@ -578,12 +578,13 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   flex: 1;
   min-width: 0;
   width: auto;
-  gap: 6px;
-  padding-top: 12px;
-  padding-bottom: 12px;
+  gap: 7px;
+  padding-top: 13px;
+  padding-bottom: 13px;
   padding-left: 10px;
   padding-right: 10px;
-  font-size: 14.5px;
+  font-size: 16px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -597,7 +598,8 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 #new-discussion-btn,
 .add-row .sources-add {
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 /* ------- projets & discussions ------- */
@@ -630,8 +632,9 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .list-tools .key-input,
 .disc-tools .key-input {
-  padding: 10px 12px;
-  font-size: 15px;
+  padding: 13px 18px;
+  font-size: 15.5px;
+  border-radius: var(--radius);
   min-width: 0;
 }
 
@@ -639,6 +642,15 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 #recent-section { flex-shrink: 0; overflow: hidden; }
 #recent-list { max-height: none; }
+
+.projects-panel {
+  background: var(--surface);
+  border: none;
+  border-radius: 24px;
+  padding: 16px 14px 18px;
+}
+
+.projects-panel .section-title { padding: 0 4px; }
 
 .home-main {
   flex: 1;
