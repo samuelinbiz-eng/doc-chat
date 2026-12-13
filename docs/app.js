@@ -1740,7 +1740,7 @@ async function addSuggestions(bubble) {
         {
           role: "system",
           content:
-            "Tu génères 3 suggestions de questions de suivi pour un chat RAG. Elles doivent être en rapport avec la discussion en cours ET les sources du projet. Réponds UNIQUEMENT par un tableau JSON de 3 chaînes, ex : [\"…\",\"…\",\"…\"]. Français, max 8 mots par suggestion, sans numérotation.",
+            "Tu génères 3 suggestions de questions de suivi pour un chat RAG. Elles doivent être en rapport avec la discussion en cours ET les sources du projet. Formule-les du point de vue de l'utilisateur qui parle à l'IA : des demandes directes à l'impératif (ex : « Cherche-moi une idée de vidéo sur cette plateforme ! », « Résume les points clés du rapport »), jamais du point de vue de l'IA (jamais « Veux-tu que je… », « Puis-je te… »). Réponds UNIQUEMENT par un tableau JSON de 3 chaînes, ex : [\"…\",\"…\",\"…\"]. Français, max 8 mots par suggestion, sans numérotation.",
         },
         {
           role: "user",

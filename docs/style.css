@@ -327,6 +327,11 @@ body {
   font-size: 14px;
   font-family: inherit;
   cursor: pointer;
+  max-width: min(100%, 320px);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .suggestion-chip:disabled { opacity: .45; cursor: default; }
