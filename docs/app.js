@@ -578,9 +578,73 @@ async function ingest(file) {
 
 /* ---------- sources : lien web ---------- */
 
+function youtubeId(rawUrl) {
+  const match = rawUrl.match(/(?:youtube\.com\/(?:watch\?[^#\s]*v=|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return match ? match[1] : "";
+}
+
+function decodeEntities(s) {
+  const named = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " " };
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&[a-zA-Z]+;|&#\d+;/g, (m) => named[m.toLowerCase()] || m);
+}
+
+function fmtClock(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/* YouTube : récupère les sous-titres automatiques de la vidéo */
+async function ingestYouTubeTranscript(url) {
+  const id = youtubeId(url);
+  const watch = `https://www.youtube.com/watch?v=${id}`;
+  const html = await fetchViaProxies(watch, true);
+  const titleMatch = html.match(/<title>([^<]+)<\/title>/);
+  const title = titleMatch ? decodeEntities(titleMatch[1]).replace(/ - YouTube\s*$/, "").trim() : "";
+  const tracksMatch = html.match(/"captionTracks":(\[[\s\S]*?\])/);
+  if (!tracksMatch) throw new Error("Aucun sous-titre disponible pour cette vidéo.");
+  const tracks = JSON.parse(tracksMatch[1].replace(/\\u0026/g, "&").replace(/\\\//g, "/"));
+  const track = tracks.find((t) => (t.languageCode || "").startsWith("fr")) || tracks[0];
+  if (!track || !track.baseUrl) throw new Error("Aucun sous-titre disponible pour cette vidéo.");
+  const xml = await fetchViaProxies(track.baseUrl, true);
+  const cues = [...xml.matchAll(/<text[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g)]
+    .map((m) => ({
+      start: parseFloat(m[1]),
+      text: decodeEntities(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim(),
+    }))
+    .filter((c) => c.text);
+  if (!cues.length) throw new Error("Sous-titres vides pour cette vidéo.");
+  const sections = [];
+  let current = "";
+  let start = null;
+  for (const cue of cues) {
+    if (start === null) start = cue.start;
+    if (current && (current + " " + cue.text).length > 800) {
+      sections.push({ location: `à ${fmtClock(start)}`, text: current.trim() });
+      current = cue.text;
+      start = cue.start;
+    } else {
+      current += (current ? " " : "") + cue.text;
+    }
+  }
+  if (current.trim()) sections.push({ location: `à ${fmtClock(start)}`, text: current.trim() });
+  const name = title ? `YouTube — ${title}` : `youtube.com/watch?v=${id}`;
+  return indexChunks(sections, name, (done, total) => (addBtn.textContent = `Import ${done}/${total}…`), "web");
+}
+
 async function ingestWeb(rawUrl) {
   if (!apiKey()) throw new Error("Configurez votre clé API dans Sources → Réglages IA.");
   const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+
+  /* vidéos YouTube : sous-titres (repli sur la page si indisponible) */
+  if (youtubeId(url)) {
+    try {
+      return await ingestYouTubeTranscript(url);
+    } catch {}
+  }
+
   let text;
   try {
     const response = await fetch(`https://r.jina.ai/${url}`);
@@ -593,8 +657,48 @@ async function ingestWeb(rawUrl) {
   const chunks = chunkSections(sections);
   if (!chunks.length) throw new Error("Aucun texte extractible sur cette page.");
   const parsed = new URL(url);
+
+  /* suit les liens internes de la page (même site), jusqu'à 5 pages */
+  const seen = new Set([url.replace(/\/$/, "")]);
+  const internal = [];
+  for (const match of text.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)) {
+    let linkUrl;
+    try {
+      linkUrl = new URL(match[1]);
+    } catch {
+      continue;
+    }
+    if (linkUrl.hostname !== parsed.hostname) continue;
+    if (/\.(jpg|jpeg|png|gif|svg|webp|ico|css|js|pdf|zip|mp4|mp3|xml)([?#]|$)/i.test(linkUrl.pathname)) continue;
+    const clean = (linkUrl.origin + linkUrl.pathname).replace(/\/$/, "");
+    if (seen.has(clean)) continue;
+    seen.add(clean);
+    internal.push(linkUrl.href);
+    if (internal.length >= 5) break;
+  }
+  const progress = (done, total) => (addBtn.textContent = `Import ${done}/${total}…`);
+  const total = 1 + internal.length;
   const name = parsed.hostname + parsed.pathname.replace(/\/$/, "");
-  return indexChunks(chunks, name, (done, total) => (addBtn.textContent = `Import ${done}/${total}…`), "web");
+  await indexChunks(chunks, name, null, "web");
+  progress(1, total);
+  let crawled = 1;
+  for (const link of internal) {
+    try {
+      const subResponse = await fetch(`https://r.jina.ai/${link}`);
+      if (subResponse.ok) {
+        const subText = await subResponse.text();
+        const subChunks = chunkSections(sectionsFromText(subText));
+        if (subChunks.length) {
+          const subParsed = new URL(link);
+          const subName = subParsed.hostname + subParsed.pathname.replace(/\/$/, "");
+          await indexChunks(subChunks, subName, null, "web");
+        }
+      }
+    } catch {}
+    crawled++;
+    progress(crawled, total);
+  }
+  return chunks.length;
 }
 
 /* ---------- sources : Google Drive ---------- */
