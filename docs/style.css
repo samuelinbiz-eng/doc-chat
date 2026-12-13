@@ -437,8 +437,20 @@ body {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 12px;
   min-height: 0;
+  padding-bottom: 6px;
+}
+#sources-ai-messages:not(:has(.ai-search-msg)) .ai-search-hint { display: block; }
+#sources-ai-messages:has(.ai-search-msg) .ai-search-hint { display: none; }
+.ai-search-hint {
+  align-self: center;
+  text-align: center;
+  margin-top: 18vh;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  max-width: 260px;
 }
 .ai-search-hint {
   color: var(--ink-soft);
@@ -454,8 +466,29 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 8px 8px 8px 18px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
 }
-.ai-search-form .key-input { flex: 1; }
+.ai-search-form .key-input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 6px 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+.ai-search-form .key-input:focus { outline: none; }
+.ai-search-msg.user {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--fill);
+  border-radius: 18px 18px 6px 18px;
+  padding: 8px 14px;
+}
+.ai-search-msg.bot { animation: view-in .25s ease both; }
 .ai-import {
   display: inline-block;
   margin-left: 8px;
@@ -702,13 +735,15 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   flex: 1;
   min-width: 0;
   justify-content: center;
-  gap: 6px;
-  padding: 11px 6px;
-  font-size: 15px;
+  gap: 7px;
+  padding: 14px 8px;
+  font-size: 16.5px;
+  font-weight: 500;
   white-space: nowrap;
   background: none;
   color: var(--ink-soft);
 }
+.tab svg { width: 16px; height: 16px; }
 
 .tab:hover { background: var(--fill); color: var(--ink); }
 
@@ -803,7 +838,7 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 
 .projects-panel {
   position: relative;
-  background: rgba(255, 255, 255, 0.55);
+  background: none;
   border: none;
   border-radius: 24px;
   padding: 16px 14px 12px;
@@ -945,7 +980,7 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.55);
+  background: none;
   border: none;
   border-radius: 24px;
   padding: 12px 12px 10px;

@@ -1007,7 +1007,7 @@ function openItemMenu(anchor, actions) {
 }
 
 document.addEventListener("click", (event) => {
-  if (!itemMenu.hidden && !itemMenu.contains(event.target) && !event.target.closest(".kebab") && !event.target.closest(".mention-btn")) {
+  if (!itemMenu.hidden && !itemMenu.contains(event.target) && !event.target.closest(".kebab") && !event.target.closest(".mention-btn") && !event.target.closest("[data-menu-anchor]")) {
     itemMenu.hidden = true;
   }
 });
