@@ -1790,6 +1790,91 @@ function bindCiteButtons(bubble) {
   });
 }
 
+/* ---------- chat de recherche de sources (IA) ---------- */
+
+const sourcesAiView = document.getElementById("sources-ai-view");
+const sourcesAiBtn = document.getElementById("sources-ai-btn");
+const sourcesAiBack = document.getElementById("sources-ai-back");
+const sourcesAiMessages = document.getElementById("sources-ai-messages");
+const sourcesAiForm = document.getElementById("sources-ai-form");
+const sourcesAiInput = document.getElementById("sources-ai-input");
+const sourcesAiHistory = [];
+
+sourcesAiBtn.addEventListener("click", () => (sourcesAiView.hidden = false));
+sourcesAiBack.addEventListener("click", () => (sourcesAiView.hidden = true));
+
+function sourcesAiLine(text, cls) {
+  const p = document.createElement("p");
+  p.className = `ai-search-msg ${cls || ""}`;
+  p.innerHTML = text;
+  sourcesAiMessages.appendChild(p);
+  sourcesAiMessages.scrollTop = sourcesAiMessages.scrollHeight;
+  return p;
+}
+
+function addAiImportButtons(bubble) {
+  bubble.querySelectorAll('a[href^="http"]').forEach((a) => {
+    const url = a.href;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ai-import";
+    btn.textContent = "Importer";
+    btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = "Import…";
+      try {
+        await ingestWeb(url);
+        btn.textContent = "Importé ✓";
+        refreshSources();
+      } catch {
+        btn.textContent = "Échec";
+        btn.disabled = false;
+      }
+    });
+    a.after(btn);
+  });
+}
+
+sourcesAiForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = sourcesAiInput.value.trim();
+  if (!message) return;
+  sourcesAiInput.value = "";
+  sourcesAiLine(`<strong>Vous :</strong> ${escapeHtml(message)}`, "user");
+  if (!apiKey()) {
+    sourcesAiLine("Configurez votre clé API : Réglages IA.");
+    return;
+  }
+  const bot = sourcesAiLine("Recherche…", "bot");
+  try {
+    const entries = await projectSourceEntries();
+    const existing = entries.map((e) => e.name).slice(0, 10).join(", ") || "aucune";
+    const raw = await chatCompletion(
+      [
+        {
+          role: "system",
+          content:
+            "Tu es un assistant de recherche documentaire dans une app de chat RAG. L'utilisateur décrit ce qu'il cherche ; propose-lui 3 à 5 sources concrètes et pertinentes (pages web, rapports, articles, documents officiels). Réponds en liste à puces : chaque puce = un lien markdown [titre](url) suivi de « — » et d'une description d'une ligne. Si les sources existantes suffisent, dis-le. Si la demande est trop vague, pose UNE question courte. Français, concis, sans conclusion inutile.",
+        },
+        ...sourcesAiHistory.slice(-6),
+        {
+          role: "user",
+          content: `Projet : ${currentProject ? currentProject.title : "sans titre"}\nSources déjà présentes : ${existing}\n\nDemande : ${message}`,
+        },
+      ],
+      null,
+      { temperature: 0.5 },
+    );
+    sourcesAiHistory.push({ role: "user", content: message });
+    sourcesAiHistory.push({ role: "assistant", content: raw });
+    bot.innerHTML = mdToHtml(raw);
+    addAiImportButtons(bot);
+  } catch (error) {
+    bot.textContent = `Erreur : ${error.message}`;
+  }
+});
+
 /* ---------- copier / régénérer + streaming de la réponse ---------- */
 
 const streamSchedule = typeof requestAnimationFrame === "function"
