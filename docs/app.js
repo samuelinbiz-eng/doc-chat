@@ -34,6 +34,8 @@ function menuIcon(paths) {
 }
 
 const MENU_ICONS = {
+  check: menuIcon('<polyline points="20 6 9 17 4 12"/>'),
+  reload: menuIcon('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'),
   pen: menuIcon('<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'),
   trash: menuIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
   pin: menuIcon('<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>'),
@@ -469,7 +471,7 @@ async function embed(texts) {
   return data.data.map((item) => item.embedding);
 }
 
-async function chatCompletion(messages, onDelta) {
+async function chatCompletion(messages, onDelta, opts = {}) {
   if (typeof onDelta === "function") {
     try {
       return await chatCompletionStream(messages, onDelta);
@@ -480,7 +482,7 @@ async function chatCompletion(messages, onDelta) {
   const response = await fetchApi("/chat/completions", {
     method: "POST",
     headers: headers(),
-    body: JSON.stringify({ model: model(), messages, temperature: 0.2 }),
+    body: JSON.stringify({ model: model(), messages, temperature: opts.temperature ?? 0.2 }),
   });
   if (!response.ok) throw await apiError(response);
   const data = await response.json();
@@ -1703,10 +1705,10 @@ function addBubble(role, content, scroll = true) {
 
 const FOLLOWUP_SUGGESTIONS = ["Résume cette réponse", "Donne-moi des exemples concrets", "Explique plus simplement"];
 
-function addSuggestions(bubble) {
-  const wrap = document.createElement("div");
-  wrap.className = "suggestions";
-  for (const label of FOLLOWUP_SUGGESTIONS) {
+function fillSuggestions(wrap, labels) {
+  if (!wrap || !wrap.isConnected) return;
+  wrap.textContent = "";
+  for (const label of labels) {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "suggestion-chip";
@@ -1719,7 +1721,48 @@ function addSuggestions(bubble) {
     });
     wrap.appendChild(chip);
   }
+}
+
+async function addSuggestions(bubble) {
+  const wrap = document.createElement("div");
+  wrap.className = "suggestions";
+  wrap.setAttribute("aria-busy", "true");
   bubble.appendChild(wrap);
+  try {
+    const entries = await projectSourceEntries();
+    const sourceNames = entries.map((e) => e.name).slice(0, 8).join(", ") || "aucune";
+    const recent = history
+      .slice(-6)
+      .map((m) => `${m.role === "user" ? "Utilisateur" : "Iridium"} : ${String(m.content).slice(0, 400)}`)
+      .join("\n");
+    const raw = await chatCompletion(
+      [
+        {
+          role: "system",
+          content:
+            "Tu génères 3 suggestions de questions de suivi pour un chat RAG. Elles doivent être en rapport avec la discussion en cours ET les sources du projet. Réponds UNIQUEMENT par un tableau JSON de 3 chaînes, ex : [\"…\",\"…\",\"…\"]. Français, max 8 mots par suggestion, sans numérotation.",
+        },
+        {
+          role: "user",
+          content: `Discussion récente :\n${recent || "(nouvelle discussion)"}\n\nSources du projet : ${sourceNames}\n\nPropose 3 questions de suivi.`,
+        },
+      ],
+      null,
+      { temperature: 0.7 },
+    );
+    const match = raw.match(/\[[\s\S]*\]/);
+    const parsed = match ? JSON.parse(match[0]) : [];
+    const labels = parsed
+      .filter((s) => typeof s === "string" && s.trim())
+      .map((s) => s.trim().slice(0, 80))
+      .slice(0, 3);
+    if (!labels.length) throw new Error("suggestions vides");
+    wrap.removeAttribute("aria-busy");
+    fillSuggestions(wrap, labels);
+  } catch {
+    wrap.removeAttribute("aria-busy");
+    fillSuggestions(wrap, FOLLOWUP_SUGGESTIONS);
+  }
 }
 
 function addCitations(bubble, sources) {
@@ -1778,25 +1821,30 @@ function addMessageActions(bubble, question, mentions = []) {
   row.className = "msg-actions";
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
-  copyBtn.className = "msg-action";
-  copyBtn.innerHTML = `${MENU_ICONS.copy}<span>Copier</span>`;
+  copyBtn.className = "msg-action icon-only";
+  copyBtn.innerHTML = MENU_ICONS.copy;
+  copyBtn.title = "Copier";
+  copyBtn.setAttribute("aria-label", "Copier");
   copyBtn.addEventListener("click", async () => {
     const text = bubble._rawContent || bubble.textContent || "";
-    const label = copyBtn.querySelector("span");
     try {
       await navigator.clipboard.writeText(text);
-      label.textContent = "Copié !";
-    } catch {
-      label.textContent = "Copié !";
-    }
-    setTimeout(() => (label.textContent = "Copier"), 1500);
+    } catch {}
+    copyBtn.innerHTML = MENU_ICONS.check;
+    copyBtn.title = "Copié !";
+    setTimeout(() => {
+      copyBtn.innerHTML = MENU_ICONS.copy;
+      copyBtn.title = "Copier";
+    }, 1500);
   });
   row.appendChild(copyBtn);
   if (question) {
     const regenBtn = document.createElement("button");
     regenBtn.type = "button";
-    regenBtn.className = "msg-action";
-    regenBtn.innerHTML = `${MENU_ICONS.sparkles}<span>Régénérer</span>`;
+    regenBtn.className = "msg-action icon-only";
+    regenBtn.innerHTML = MENU_ICONS.reload;
+    regenBtn.title = "Régénérer";
+    regenBtn.setAttribute("aria-label", "Régénérer");
     regenBtn.addEventListener("click", () => regenerateAnswer(bubble, question, mentions, regenBtn));
     row.appendChild(regenBtn);
   }

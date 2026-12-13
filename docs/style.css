@@ -1171,17 +1171,18 @@ select.key-input { appearance: none; -webkit-appearance: none; }
   align-items: center;
   gap: 5px;
   border: none;
-  background: var(--fill);
+  background: none;
   color: var(--ink-soft);
   border-radius: var(--radius);
-  padding: 5px 12px;
+  padding: 4px 6px;
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
 }
-.msg-action:hover { background: var(--fill-hover); color: var(--ink); }
+.msg-action:hover { background: none; color: var(--ink); }
 .msg-action:disabled { opacity: 0.5; }
-.msg-action svg { width: 13px; height: 13px; }
+.msg-action svg { width: 15px; height: 15px; }
+.msg-action.icon-only { padding: 5px; }
 
 .chip-citation {
   cursor: pointer;
