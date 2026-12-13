@@ -1170,7 +1170,7 @@ async function projectSourceEntries() {
   const grouped = new Map();
   for (const chunk of all) {
     if (!grouped.has(chunk.sourceId)) {
-      grouped.set(chunk.sourceId, { name: chunk.source, type: chunk.type || "docs" });
+      grouped.set(chunk.sourceId, { sourceId: chunk.sourceId, name: chunk.source, type: chunk.type || "docs" });
     }
   }
   return Array.from(grouped.values());
@@ -1626,6 +1626,11 @@ function mdInline(s) {
   s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
+  s = s.replace(/\[([^\[\]·]+) · ([^\[\]]+)\]/g, (_, src, loc) => {
+    const num = (loc.match(/\d+/) || [""])[0];
+    const label = num || loc.trim().slice(0, 10);
+    return `<button type="button" class="cite-inline" data-source="${src.trim()}" data-location="${loc.trim()}">${label}</button>`;
+  });
   s = s.replace(/\[([^\]]+)\]\((https?:[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + codes[i] + "</code>");
   return s;
@@ -1697,7 +1702,10 @@ function addBubble(role, content, scroll = true) {
   const bubble = document.createElement("div");
   bubble.className = role === "user" ? "bubble user" : "bot-message";
   if (role === "user") bubble.textContent = content;
-  else bubble.innerHTML = mdToHtml(content);
+  else {
+    bubble.innerHTML = mdToHtml(content);
+    bindCiteButtons(bubble);
+  }
   messagesEl.appendChild(bubble);
   if (scroll) chatEl.scrollTop = chatEl.scrollHeight;
   return bubble;
@@ -1765,24 +1773,21 @@ async function addSuggestions(bubble) {
   }
 }
 
-function addCitations(bubble, sources) {
-  if (!sources || !sources.length) return;
-  const wrap = document.createElement("div");
-  wrap.className = "citations";
-  for (const s of sources) {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "chip chip-citation";
-    chip.textContent = `${s.source} · ${s.location}`;
-    chip.title = "Voir la source";
-    chip.addEventListener("click", async () => {
-      if (!s.sourceId) return;
+function bindCiteButtons(bubble) {
+  bubble.querySelectorAll(".cite-inline").forEach((btn) => {
+    if (btn._citeBound) return;
+    btn._citeBound = true;
+    btn.addEventListener("click", async () => {
+      const name = btn.dataset.source || "";
+      const location = btn.dataset.location || "";
+      const entries = await projectSourceEntries();
+      const match =
+        entries.find((e) => e.name === name) ||
+        entries.find((e) => name.includes(e.name) || e.name.includes(name));
       openSources();
-      await openSourcePreview(s.sourceId, s.source);
+      if (match) await openSourcePreview(match.sourceId, match.name, location);
     });
-    wrap.appendChild(chip);
-  }
-  bubble.appendChild(wrap);
+  });
 }
 
 /* ---------- copier / régénérer + streaming de la réponse ---------- */
@@ -1865,7 +1870,7 @@ async function regenerateAnswer(bubble, question, mentions, regenBtn) {
     bubble.classList.remove("typing");
     bubble.innerHTML = mdToHtml(data.content);
     bubble._rawContent = data.content;
-    addCitations(bubble, data.sources);
+    bindCiteButtons(bubble);
     addSuggestions(bubble);
     addMessageActions(bubble, question, mentions);
     if (history.length && history[history.length - 1] && history[history.length - 1].role === "assistant") {
@@ -1905,7 +1910,7 @@ chatForm.addEventListener("submit", async (event) => {
     typing.classList.remove("typing");
     typing.innerHTML = mdToHtml(data.content);
     typing._rawContent = data.content;
-    addCitations(typing, data.sources);
+    bindCiteButtons(typing);
     addSuggestions(typing);
     addMessageActions(typing, message, mentions);
     history.push({ role: "user", content: message });
@@ -1959,7 +1964,7 @@ const sourcePreview = document.getElementById("source-preview");
 const previewList = document.getElementById("preview-list");
 const previewTitle = document.getElementById("preview-title");
 
-async function openSourcePreview(sourceId, name) {
+async function openSourcePreview(sourceId, name, location = "") {
   previewTitle.textContent = name;
   previewList.innerHTML = "";
   const chunks = (await dbAll("chunks")).filter((c) => c.sourceId === sourceId);
@@ -1980,9 +1985,14 @@ async function openSourcePreview(sourceId, name) {
     const content = chunk.text || "";
     text.textContent = content.length > 320 ? `${content.slice(0, 320)}…` : content;
     li.append(loc, text);
+    if (location && chunk.location === location) li.classList.add("preview-focus");
     previewList.appendChild(li);
   }
   sourcePreview.hidden = false;
+  if (location) {
+    const target = previewList.querySelector(".preview-focus");
+    if (target && target.scrollIntoView) target.scrollIntoView({ block: "center" });
+  }
 }
 
 document.getElementById("preview-back").addEventListener("click", () => (sourcePreview.hidden = true));

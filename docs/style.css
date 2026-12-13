@@ -1189,13 +1189,25 @@ select.key-input { appearance: none; -webkit-appearance: none; }
 .msg-action svg { width: 15px; height: 15px; }
 .msg-action.icon-only { padding: 5px; }
 
-.chip-citation {
-  cursor: pointer;
+.cite-inline {
+  display: inline-block;
+  vertical-align: baseline;
+  margin: 0 2px;
+  padding: 1px 9px;
   border: none;
+  border-radius: var(--radius);
+  background: var(--fill);
+  color: var(--ink-soft);
   font: inherit;
-  font-size: inherit;
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
 }
-.chip-citation:hover { text-decoration: underline; }
+.cite-inline:hover { background: var(--fill-hover); color: var(--ink); }
+.preview-item.preview-focus {
+  outline: 2px solid var(--accent);
+  border-radius: 12px;
+}
 
 .projects-grid.selecting .project-card,
 .discussions-list.selecting .discussion-item { cursor: pointer; }
